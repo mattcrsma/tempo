@@ -266,7 +266,7 @@ The rules:
 - A break during Learning Time pauses it. Learning continues after the break for the time left.
 - If learning finishes exactly when a break starts, the break message replaces `back`, and learning doesn't restart.
 - A break before or after Learning Time is posted as a normal break.
-- Nothing scheduled posts at or after buffer time (morning 2:45 PM, mid 11:45 PM). Time In posts `buffer` and `out`, so a plan that would end later simply stops there, and the preview shows "buffer · from Time In" as its last row. Learning Time must start before buffer time.
+- Nothing scheduled posts at or after buffer time (morning 2:45 PM, mid 11:45 PM). Time In posts `buffer` and `out`, so a plan that would end later simply stops there, and the preview ends with "buffer · from Time In" and "out · from Time In" (2:45 and 3:00 PM for morning, 11:45 PM and 12:00 AM for mid). Learning Time must start before buffer time.
 - Tempo refuses a plan where learning starts during a ticked break, or two ticked breaks overlap.
 
 ## 5. Use Tempo

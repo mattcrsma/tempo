@@ -296,6 +296,22 @@ function element(tag, className, text) {
   return node;
 }
 
+// A muted row for messages Time In posts by itself (buffer, out).
+function timeInRow(minute, text) {
+  const [clock, period] = formatClock(minute).split(" ");
+  const row = element("div", "tl-row tl-end");
+  row.setAttribute("role", "listitem");
+
+  const time = element("span", "tl-time", clock);
+  time.append(element("small", "", period));
+
+  const chips = element("div", "tl-chips");
+  chips.append(element("span", "tl-chip tl-end", text));
+
+  row.append(time, element("span", "tl-dot"), chips);
+  return row;
+}
+
 function buildTimeline(plan) {
   const nodes = [];
 
@@ -337,18 +353,18 @@ function buildTimeline(plan) {
     gap.setAttribute("aria-hidden", "true");
     gap.append(element("span", "", gapText(last.texts, plan.endsAtBuffer - last.minute)));
 
-    const [clock, period] = formatClock(plan.endsAtBuffer).split(" ");
-    const row = element("div", "tl-row tl-end");
-    row.setAttribute("role", "listitem");
+    // Time In posts "out" 15 minutes after "buffer".
+    const outMinute = plan.endsAtBuffer + 15;
+    const handoff = element("div", "tl-gap tl-end");
+    handoff.setAttribute("aria-hidden", "true");
+    handoff.append(element("span", "", "Buffer · 15 min"));
 
-    const time = element("span", "tl-time", clock);
-    time.append(element("small", "", period));
-
-    const chips = element("div", "tl-chips");
-    chips.append(element("span", "tl-chip tl-end", "buffer · from Time In"));
-
-    row.append(time, element("span", "tl-dot"), chips);
-    nodes.push(gap, row);
+    nodes.push(
+      gap,
+      timeInRow(plan.endsAtBuffer, "buffer · from Time In"),
+      handoff,
+      timeInRow(outMinute, "out · from Time In")
+    );
   }
 
   return nodes;
