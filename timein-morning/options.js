@@ -236,7 +236,7 @@ function renderTimeNotes() {
     const span = shiftSpan(times);
     $("timeInNote").textContent = "Posts " + SHIFT.timeInStart
       .map(item => item.now
-        ? `${item.text} when you schedule it`
+        ? `${item.text} as soon as you Time In`
         : `${item.text} at ${formatClock(span.start + item.offset)}`)
       .join(", then ");
     $("timeOutNote").textContent =
