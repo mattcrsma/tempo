@@ -20,7 +20,7 @@ Both work the same way. The differences are the meal break (Lunch for morning, D
 - 🍱 Lunch (morning) or 🍽️ Dinner (mid) with automatic Back after 1 hour
 - 📚 Learning Time: sends “training”, then “(learning time)”
 - 🕒 **Now / Scheduled** toggle for Time In, Snack Break, Lunch/Dinner and Learning Time
-  - **Scheduled Time In** uses your own hours from Settings: a full day, a half day (e.g. 6:00–10:00 AM or 10:00 AM–3:00 PM), or any length from 30 minutes. It posts the start messages at Time in, then buffer, out and byebye at Time out
+  - **Scheduled Time In** uses your own hours from Settings: a full day, a half day (e.g. 6:00–10:00 AM or 10:00 AM–3:00 PM), or any length from 30 minutes. On morning shift it posts good morning as soon as you Time In and in at your Time in; then buffer, out and byebye at Time out
   - Scheduled Learning Time has a start time and a length. When you confirm it, tick which breaks to include that day and preview every message.
   - A break during Learning Time pauses it; learning continues afterwards for the time left
   - Only works if sent before the start time, judged by Power Automate's clock (a wrong laptop time or date doesn't matter)
@@ -283,7 +283,7 @@ Scheduled actions use your **Break schedule** times.
 | Button | Sent action (morning / mid) | Flow behavior |
 | --- | --- | --- |
 | ▶ Time In | `TIME_IN` | Runs the Default branch’s standard full day |
-| ▶ Time In (Scheduled mode) | `SCHEDULE` | Your hours from Settings: start messages (morning: good morning to the team chat as soon as you schedule it, then in at Time in; mid: buffer 15 minutes before Time in, then in), buffer 15 minutes before Time out, out at Time out, byebye to the team chat 10–24 seconds later. If you schedule it after Time in, the start messages are skipped. |
+| ▶ Time In (Scheduled mode) | `SCHEDULE` | Your hours from Settings: start messages (morning: good morning to the team chat as soon as you Time In, then in at your Time in; mid: buffer 15 minutes before Time in, then in), buffer 15 minutes before Time out, out at Time out, byebye to the team chat 10–24 seconds later. If you schedule it after Time in, the start messages are skipped. |
 | ☕ Snack Break | `SNACK` | Posts snack break, waits 30 minutes, then posts back |
 | 🍱 Lunch / 🍽️ Dinner | `LUNCH` / `DINNER` | Posts lunch or dinner, waits 60 minutes, then posts back |
 | ☕ Snack Break (Scheduled mode) | `SCHEDULE` | At the snack time posts snack break, then back 30 minutes later |
