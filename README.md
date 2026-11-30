@@ -124,7 +124,7 @@ The Tempo icon now sits in your toolbar: dark yellow for morning, purple for mid
 
 Tempo needs your own Power Automate flow to post messages. Do these in order:
 
-1. **Build your flow** with the guide for your shift: [morning](docs/flow-setup-morning.md) or [mid](docs/flow-setup-mid.md). It takes about 45 minutes.
+1. **Set up your flow**: import the ready-made flow for your shift (about 10 minutes, see [Option A](#option-a-import-a-ready-made-flow-about-10-minutes)), or build it with the guide for your shift: [morning](docs/flow-setup-morning.md) or [mid](docs/flow-setup-mid.md) (about 45 minutes).
 2. **Connect Tempo to the flow.** Click the Tempo icon → **⚙**, paste your flow's **HTTP URL**, and click **Save changes**. See [Save the URL in Tempo](#4-save-the-url-in-tempo).
 3. **Set your break schedule.** In the same Settings tab, under **Break schedule**:
    1. Set your Snack Break, Lunch/Dinner and Learning Time times.
@@ -148,7 +148,42 @@ Your saved settings are kept, as long as the folder stays in the same place.
 
 ## 2. Build your Power Automate flow
 
-Each person builds their own flow. Follow the step-by-step guide for your shift:
+### Option A: import a ready-made flow (about 10 minutes)
+
+This repository has a ready-made flow for each shift. It's a complete, tested flow with every case, Time In and the Scheduled case already built. You import it and pick your own chats.
+
+| Shift | File |
+| --- | --- |
+| Morning | [`templates/tempo-flow-morning.zip`](templates/tempo-flow-morning.zip) |
+| Mid | [`templates/tempo-flow-mid.zip`](templates/tempo-flow-mid.zip) |
+
+1. **Download the file** for your shift. On GitHub, click the file name, then the **Download raw file** button (a downward arrow, top right). Don't unzip it.
+2. Go to [make.powerautomate.com](https://make.powerautomate.com/) and click **My flows** in the left menu.
+3. Click **Import** → **Import Package (Legacy)**.
+4. Click **Upload**, choose the `.zip` you downloaded, and wait for it to load.
+5. Under **Review Package Content**:
+   1. Next to the flow (**Tempo Morning** or **Tempo Mid**), click the **Action** column (it may say **Update**). Choose **Create as new** and click **Save**.
+   2. Next to **Your Microsoft Teams connection**, click **Select during import**. Pick your own Teams connection (or click **+ Create new**, sign in, then pick it) and click **Save**.
+6. Click **Import**. Wait for "All package resources were successfully imported".
+7. Click **Open flow**.
+8. **Pick your chats.** Every Teams step shows **PICK YOUR TEAM CHAT** or **PICK YOUR ATTENDANCE CHAT** in **Group chat**. Click each Teams step and choose the matching chat from the **Group chat** list:
+
+   | Group chat says | Choose | Morning | Mid |
+   | --- | --- | --- | --- |
+   | PICK YOUR TEAM CHAT | Your team chat (good morning, byebye) | 3 steps | 2 steps |
+   | PICK YOUR ATTENDANCE CHAT | Your attendance chat (in, out, buffer, breaks, back, learning) | 13 steps | 14 steps |
+
+   The Teams steps are inside each Switch case, inside **Default** (Time In), and inside the **Scheduled** case (**Apply to each → Post it → Team chat**, two steps). Expand each box to find them. If you post everything in one chat, pick that chat everywhere.
+9. Click **Save**. If Power Automate shows an error, it names a Teams step you missed.
+10. Make sure the flow is **On**, then continue with [Copy your HTTP POST URL](#3-copy-your-http-post-url).
+
+If **Import** is greyed out or the import is blocked, your organization doesn't allow importing flows. Use Option B instead.
+
+The template uses the standard times: morning Time In posts good morning and in at 6:00 AM, buffer at 2:45 PM and out at 3:00 PM; mid posts buffer at 3:00 PM, in at 3:15 PM, buffer at 11:45 PM and out at 12:00 AM. Scheduled Time In uses your own hours from Tempo's Settings instead.
+
+### Option B: build it step by step (about 45 minutes)
+
+Follow the step-by-step guide for your shift:
 
 | Shift | Guide |
 | --- | --- |
@@ -352,6 +387,7 @@ If delivery cannot be confirmed, inspect run history before retrying. The flow m
 
 | Problem | What to check |
 | --- | --- |
+| Imported flow: a step says PICK YOUR TEAM CHAT or PICK YOUR ATTENDANCE CHAT | You missed that Teams step when picking chats. Choose your chat in its **Group chat** field and save. |
 | “Manifest file is missing or unreadable” | You picked the wrong folder in **Load unpacked**. Pick `timein-morning` or `timein-mid` (the folder with `manifest.json` inside), not `tempo-main`. |
 | Settings will not open | Confirm `options.html` and `options.js` are present, then reload Tempo. |
 | Could not load settings | Reload Tempo at `chrome://extensions` or `edge://extensions`, close old Settings tabs, and reopen Settings. |
@@ -407,6 +443,9 @@ If a signed URL is exposed, revoke or regenerate it through Power Automate and u
 ```text
 tempo/
 ├── README.md
+├── templates/
+│   ├── tempo-flow-morning.zip  Ready-made flow to import (morning)
+│   └── tempo-flow-mid.zip      Ready-made flow to import (mid)
 ├── docs/
 │   ├── flow-setup-morning.md   Flow guide for morning shift
 │   └── flow-setup-mid.md       Flow guide for mid shift

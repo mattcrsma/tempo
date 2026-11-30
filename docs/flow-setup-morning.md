@@ -6,6 +6,8 @@ This guide shows you, click by click, how to build the Power Automate flow that 
 
 **Using mid shift?** Follow [flow-setup-mid.md](flow-setup-mid.md) instead.
 
+> **Faster option:** you can import a ready-made copy of this flow instead of building it, then just pick your chats. See [Option A: import a ready-made flow](../README.md#option-a-import-a-ready-made-flow-about-10-minutes) in the README. Use this guide if importing is blocked, or to understand what each step does.
+
 > **Copy and paste:** every grey box is ready to copy. On GitHub, hover over a box and click the copy icon at its top right, then paste it into Power Automate with **Ctrl+V**. Everything in **bold** is a button, field or option name exactly as Power Automate shows it.
 
 ## What you'll build
