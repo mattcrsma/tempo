@@ -19,7 +19,8 @@ Both work the same way. The differences are the meal break (Lunch for morning, D
 - ☕ Snack Break with automatic Back after 30 minutes
 - 🍱 Lunch (morning) or 🍽️ Dinner (mid) with automatic Back after 1 hour
 - 📚 Learning Time: sends “training”, then “(learning time)”
-- 🕒 **Now / Scheduled** toggle for Snack Break, Lunch/Dinner and Learning Time
+- 🕒 **Now / Scheduled** toggle for Time In, Snack Break, Lunch/Dinner and Learning Time
+  - **Scheduled Time In** uses your own hours from Settings: a full day, a half day (e.g. 6:00–10:00 AM or 10:00 AM–3:00 PM), or any length from 30 minutes. It posts the start messages at Time in, then buffer, out and byebye at Time out
   - Scheduled Learning Time has a start time and a length. When you confirm it, tick which breaks to include that day and preview every message.
   - A break during Learning Time pauses it; learning continues afterwards for the time left
   - Only works if sent before the start time, judged by Power Automate's clock (a wrong laptop time or date doesn't matter)
@@ -168,7 +169,7 @@ Tempo sends a small JSON body to your flow. The guides already handle every fiel
 | `byebyeMessage` | `TIME_IN` | One of your saved byebye messages. Left out if none are saved. |
 | `label` | `SCHEDULE` | What was scheduled, for example `Learning Time` |
 | `startSec` | `SCHEDULE` | When the first message posts, in seconds after midnight Philippine time |
-| `messages` | `SCHEDULE` | Every message to post, in order, each with its `sec` and `text` |
+| `messages` | `SCHEDULE` | Every message to post, in order, each with its `sec` and `text`. `chat: "team"` sends it to the team chat; `optional: true` marks Time In's start messages, skipped if you scheduled after Time in. `now: true` posts right away. |
 
 Every **Scheduled** button sends `SCHEDULE`. Tempo works out the full plan; the flow just waits for each time and posts each message. Times are seconds after midnight, Philippine time. The flow adds them to today's midnight using Power Automate's clock, so the laptop's clock and date are never used.
 
@@ -239,6 +240,7 @@ Saving validates the URL format and local storage. It does not send a request to
 | Lunch / Dinner | Start of the 1-hour meal break. Morning shift: Lunch between 12:00 and 1:00 PM. |
 | Learning Time starts | When scheduled Learning Time starts |
 | Learning Time length | How much learning time you need, from 30 minutes up to 4 hours. Breaks don't count towards it. |
+| Time in / Time out | Your hours for **Scheduled Time In**, e.g. 6:00 AM–10:00 AM for a half day. Buffer is 15 minutes before Time out, and scheduled breaks and Learning Time stop there. Defaults: morning 6:00 AM–3:00 PM, mid 3:15 PM–12:00 AM. |
 | My flow has the SCHEDULE case | Turns Scheduled mode on. Tick it only after adding the SCHEDULE case from the flow guide. |
 
 1. Change the times.
@@ -280,7 +282,8 @@ Scheduled actions use your **Break schedule** times.
 
 | Button | Sent action (morning / mid) | Flow behavior |
 | --- | --- | --- |
-| ▶ Time In | `TIME_IN` | Runs the Default branch’s full schedule |
+| ▶ Time In | `TIME_IN` | Runs the Default branch’s standard full day |
+| ▶ Time In (Scheduled mode) | `SCHEDULE` | Your hours from Settings: start messages (morning: good morning to the team chat as soon as you schedule it, then in at Time in; mid: buffer 15 minutes before Time in, then in), buffer 15 minutes before Time out, out at Time out, byebye to the team chat 10–24 seconds later. If you schedule it after Time in, the start messages are skipped. |
 | ☕ Snack Break | `SNACK` | Posts snack break, waits 30 minutes, then posts back |
 | 🍱 Lunch / 🍽️ Dinner | `LUNCH` / `DINNER` | Posts lunch or dinner, waits 60 minutes, then posts back |
 | ☕ Snack Break (Scheduled mode) | `SCHEDULE` | At the snack time posts snack break, then back 30 minutes later |
@@ -298,7 +301,7 @@ The toggle beside **Choose an action below** switches the main **Snack Break**, 
 - **Now:** starts the break immediately.
 - **Scheduled:** books the break for its time from **Settings → Break schedule**. The card descriptions change to show the times.
 
-The toggle does not affect Time In or the RTO and Back buttons. It resets to **Now** every time the popup opens.
+The toggle also switches **Time In**: Now runs your standard full day, Scheduled uses your hours from Settings. It doesn't affect the RTO and Back buttons, and it resets to **Now** every time the popup opens.
 
 Scheduled times use Philippine time (UTC+8). They only work if sent **before** the start time. Power Automate decides this with its own clock, so a wrong laptop time or date doesn't matter. If the start time has passed, the flow skips the plan and Tempo shows a “Too late” message.
 
@@ -339,7 +342,9 @@ To test custom byebye messages, send a Time In and open the **ByeMsg** step in r
 
 To test Scheduled mode, set a Snack Break time a few minutes ahead in **Settings → Break schedule**, send it, and confirm the flow waits and posts at that time. In run history, the **Apply to each** box shows each message Tempo sent. Then try after the start time and confirm Tempo shows the “Too late” message and the run ends as Cancelled.
 
-Time In starts the full schedule, including later buffer, out, and byebye messages.
+To test **Scheduled Time In**, set **Time in** 3 minutes from now and **Time out** about 35 minutes later in Settings, save, then click **Scheduled → Time In → Confirm**. On morning shift, `good morning` should reach your team chat within a few seconds and `in` should post at Time in. Cancel the run in run history afterwards. To check the late case, schedule it again after Time in: `good morning` and `in` should be skipped.
+
+The normal Time In (Now) starts your full standard day, including later buffer, out, and byebye messages.
 
 If delivery cannot be confirmed, inspect run history before retrying. The flow may already have started.
 
@@ -358,6 +363,9 @@ If delivery cannot be confirmed, inspect run history before retrying. The flow m
 | Request accepted but no Teams message | Inspect the selected branch, Teams connection, destination chat, and run errors. |
 | “Too late to schedule…” | The start time has already passed by Power Automate's clock. Switch to **Now**, or pick a later time. |
 | Scheduled mode won't switch on | In Settings, tick **My flow has the SCHEDULE case** and click **Save schedule**. Add the SCHEDULE case to your flow first. |
+| Scheduled Time In: good morning or byebye goes to the attendance chat | In the flow's **Team chat** Condition, the **True** Teams step must post to your team chat and the **False** step to your attendance chat. |
+| Scheduled Time In: no good morning or in | Expected if you scheduled it after your **Time in**; only buffer, out and byebye post. Otherwise check the **Post it** Condition and the **RunStart** Compose in the flow's Scheduled case. |
+| "Time out must be between 30 min and 16 hours after Time in" | Fix **Time in** / **Time out** in Settings. For mid shift, a Time out of 12:00 AM means midnight at the end of your shift. |
 | “Learning Time starts … during …” | Learning would start during a ticked break. Untick that break, or change a time in Settings. |
 | “… overlap” | Two ticked breaks overlap. Untick one, or change a time in Settings. |
 | A button runs Time In | Its case is missing from the Switch, so the request fell into Default. Check the case names for your shift, including `SCHEDULE`. |

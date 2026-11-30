@@ -411,6 +411,8 @@
       --tl-break-bg: #fff7ed;
       --tl-back: #16a34a;
       --tl-back-bg: #f0fdf4;
+      --tl-shift: #2563eb;
+      --tl-shift-bg: #eff6ff;
       --tl-line: var(--border);
 
       margin: 0 0 14px;
@@ -427,6 +429,8 @@
       --tl-break-bg: #431407;
       --tl-back: #86efac;
       --tl-back-bg: #052e16;
+      --tl-shift: #93c5fd;
+      --tl-shift-bg: #172554;
     }
 
     .tl-row,
@@ -469,6 +473,7 @@
     .tl-learning { --tl-color: var(--tl-learning); --tl-bg: var(--tl-learning-bg); }
     .tl-break { --tl-color: var(--tl-break); --tl-bg: var(--tl-break-bg); }
     .tl-back { --tl-color: var(--tl-back); --tl-bg: var(--tl-back-bg); }
+    .tl-shift { --tl-color: var(--tl-shift); --tl-bg: var(--tl-shift-bg); }
     .tl-end { --tl-color: var(--muted); --tl-bg: transparent; }
 
     .tl-row.tl-end .tl-time {
@@ -519,6 +524,7 @@
     }
 
     .tl-gap.tl-learning::before,
+    .tl-gap.tl-shift::before,
     .tl-gap.tl-break::before {
       background: var(--tl-color);
       opacity: 0.45;
@@ -630,7 +636,7 @@
         <span class="action-icon time-icon">▶</span>
         <span class="action-content">
           <span class="action-title">Time In</span>
-          <span class="action-description">Start your time in</span>
+          <span id="timeInDescription" class="action-description">Start your time in</span>
         </span>
         <span class="action-arrow">→</span>
       </button>

@@ -25,13 +25,16 @@ const {
   parseTime,
   resolveTimes,
   validateTimes,
+  shiftSpan,
   breakWindow
 } = globalThis.TempoSchedule;
 
 const timeInputs = {
   snack: $("snackTime"),
   meal: $("mealTime"),
-  learning: $("learningTime")
+  learning: $("learningTime"),
+  timeIn: $("timeInTime"),
+  timeOut: $("timeOutTime")
 };
 
 const learningLength = $("learningLength");
@@ -175,7 +178,7 @@ function setScheduleControlsDisabled(disabled) {
 // Chrome hands stored objects back with their fields in a different order,
 // so compare field by field instead of comparing JSON text.
 function sameSchedule(a, b) {
-  return ["snack", "meal", "learning", "learningMinutes"].every(
+  return ["snack", "meal", "learning", "learningMinutes", "timeIn", "timeOut"].every(
     key => a?.[key] === b?.[key]
   );
 }
@@ -222,6 +225,23 @@ function renderTimeNotes() {
   ));
 
   $("learningNote").textContent = note(learning, "", defaults.learning);
+
+  const timeIn = parseTime(times.timeIn);
+  const timeOut = parseTime(times.timeOut);
+
+  if (timeIn === null || timeOut === null) {
+    $("timeInNote").textContent = "";
+    $("timeOutNote").textContent = "";
+  } else {
+    const span = shiftSpan(times);
+    $("timeInNote").textContent = "Posts " + SHIFT.timeInStart
+      .map(item => item.now
+        ? `${item.text} when you schedule it`
+        : `${item.text} at ${formatClock(span.start + item.offset)}`)
+      .join(", then ");
+    $("timeOutNote").textContent =
+      `${formatLength(span.length)} · buffer at ${formatClock(span.buffer)}`;
+  }
 
   $("learningLengthNote").textContent = learning === null
     ? ""

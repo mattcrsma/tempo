@@ -19,13 +19,19 @@ globalThis.TEMPO_SHIFT = Object.freeze({
   defaultTimes: Object.freeze({
     snack: "18:00",
     meal: "20:00",
-    learning: "18:00"
+    learning: "18:00",
+    timeIn: "15:15",
+    timeOut: "00:00"
   }),
 
-  // When Time In posts "buffer" (then "out" 15 minutes later). Scheduled
-  // plans never post at or after this time, because Time In owns the end of
-  // the shift.
-  bufferTime: "23:45",
+  // Messages Scheduled Time In posts at the start of the day. "offset" is
+  // minutes from Time in; "now" messages post as soon as you schedule it;
+  // "team" messages go to the team chat. All of them are skipped when Time
+  // In is scheduled after Time in has passed.
+  timeInStart: Object.freeze([
+    Object.freeze({ text: "buffer", offset: -15 }),
+    Object.freeze({ text: "in", offset: 0 })
+  ]),
 
   // Earliest and latest allowed start times (24-hour, Philippine time).
   // null means any time is allowed.

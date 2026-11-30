@@ -268,6 +268,16 @@
       gap: 16px;
     }
 
+    .sub-heading {
+      margin: 0 0 12px;
+      font-size: 15px;
+    }
+
+    .hours-grid {
+      grid-template-columns: repeat(2, minmax(0, 220px));
+      margin-bottom: 26px;
+    }
+
     .time-field input,
     .time-field select {
       height: 50px;
@@ -420,7 +430,7 @@
         </div>
 
         <p id="urlHelp" class="help">
-          Stored only in Chrome extension local storage on this browser
+          Stored only in this browser's extension storage, on this browser
           profile. Tempo does not sync this URL to other browsers.
         </p>
 
@@ -460,7 +470,9 @@
       <h2>Break schedule</h2>
 
       <p class="description">
-        Times used by <strong>Scheduled</strong> mode.
+        Times used by <strong>Scheduled</strong> mode. Scheduled Time In
+        uses your hours below, for example a half day; the normal Time In
+        keeps your standard full day.
         Snack Break lasts 30 minutes and
         <span class="meal-name">Lunch</span> lasts 1 hour. When you
         schedule Learning Time, you choose which breaks to include that day.
@@ -469,6 +481,24 @@
       </p>
 
       <form id="scheduleForm" novalidate>
+        <h3 class="sub-heading">Your hours (Scheduled Time In)</h3>
+
+        <div class="time-grid hours-grid">
+          <label class="time-field" for="timeInTime">
+            Time in
+            <input id="timeInTime" type="time" step="60" required disabled>
+            <span id="timeInNote" class="time-note"></span>
+          </label>
+
+          <label class="time-field" for="timeOutTime">
+            Time out
+            <input id="timeOutTime" type="time" step="60" required disabled>
+            <span id="timeOutNote" class="time-note"></span>
+          </label>
+        </div>
+
+        <h3 class="sub-heading">Breaks and Learning Time</h3>
+
         <div class="time-grid">
           <label class="time-field" for="snackTime">
             Snack Break

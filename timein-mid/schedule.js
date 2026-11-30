@@ -24,8 +24,16 @@
   const LABELS = Object.freeze({
     snack: "Snack Break",
     meal: MEAL.label,
-    learning: "Learning Time"
+    learning: "Learning Time",
+    timeIn: "Time in",
+    timeOut: "Time out"
   });
+
+  const TIME_KEYS = ["snack", "meal", "learning", "timeIn", "timeOut"];
+
+  // Shortest and longest day Scheduled Time In accepts, in minutes.
+  const MIN_DAY = 30;
+  const MAX_DAY = 16 * 60;
 
   // Gaps between messages that share the same minute, in seconds.
   const GAP_AFTER_TRAINING = 3;
@@ -97,7 +105,7 @@
     };
 
     if (saved && typeof saved === "object") {
-      for (const key of ["snack", "meal", "learning"]) {
+      for (const key of TIME_KEYS) {
         if (parseTime(saved[key]) !== null) {
           times[key] = saved[key].trim();
         }
@@ -114,21 +122,34 @@
   }
 
   // Returns an error message, or "" when the settings are usable.
+  // Today's hours from Settings, in minutes after midnight. A Time out at or
+  // before Time in is the next day (mid shift ends at 12:00 AM).
+  function shiftSpan(times) {
+    const start = parseTime(times.timeIn);
+    let end = parseTime(times.timeOut);
+
+    if (end <= start) {
+      end += 1440;
+    }
+
+    return { start, end, length: end - start, buffer: end - 15 };
+  }
+
   function validateTimes(times) {
-    for (const key of ["snack", "meal", "learning"]) {
+    for (const key of TIME_KEYS) {
       if (parseTime(times?.[key]) === null) {
-        return `Enter a valid start time for ${LABELS[key]}.`;
+        return `Enter a valid time for ${LABELS[key]}.`;
       }
+    }
+
+    const span = shiftSpan(times);
+
+    if (span.length < MIN_DAY || span.length > MAX_DAY) {
+      return `Time out must be between ${formatLength(MIN_DAY)} and ${formatLength(MAX_DAY)} after Time in.`;
     }
 
     if (!LEARNING_LENGTHS.includes(Number(times.learningMinutes))) {
       return "Choose how long Learning Time lasts.";
-    }
-
-    const buffer = parseTime(SHIFT.bufferTime);
-
-    if (buffer !== null && parseTime(times.learning) >= buffer) {
-      return `Learning Time must start before ${formatClock(buffer)}, when Time In posts buffer.`;
     }
 
     for (const key of ["snack", "meal"]) {
@@ -214,6 +235,7 @@
 
   // Message order when several fall in the same minute.
   const PRIORITY = {
+    shift: 0,
     back: 0,
     break: 1,
     training: 2,
@@ -238,7 +260,7 @@
     const messages = [];
 
     for (const item of sorted) {
-      let sec = item.minute * 60;
+      let sec = item.minute * 60 + (item.offsetSec || 0);
       const previous = messages[messages.length - 1];
 
       if (previous && sec <= previous.sec) {
@@ -246,7 +268,23 @@
           (item.type === "learning" ? GAP_AFTER_TRAINING : GAP_DEFAULT);
       }
 
-      messages.push({ sec, text: item.text, minute: item.minute });
+      const message = { sec, text: item.text, minute: item.minute, type: item.type };
+
+      if (item.chat) {
+        message.chat = item.chat;
+      }
+
+      if (item.optional) {
+        message.optional = true;
+      }
+
+      // Posted as soon as the flow receives the plan. Its "sec" is still the
+      // time after which it's skipped (Time in).
+      if (item.now) {
+        message.now = true;
+      }
+
+      messages.push(message);
     }
 
     return messages;
@@ -335,10 +373,11 @@
     for (const message of messages) {
       const last = lines[lines.length - 1];
 
-      if (last && last.minute === message.minute) {
+      if (last && last.minute === message.minute && !last.now === !message.now) {
         last.texts.push(message.text);
+        last.items.push(message);
       } else {
-        lines.push({ minute: message.minute, texts: [message.text] });
+        lines.push({ minute: message.minute, texts: [message.text], items: [message], now: message.now === true });
       }
     }
 
@@ -362,6 +401,14 @@
     let summary;
 
     if (kind === "learning") {
+      const buffer = shiftSpan(times).buffer;
+
+      if (parseTime(times.learning) >= buffer) {
+        return {
+          error: `Learning Time must start before ${formatClock(buffer)}, when Time In posts buffer. Change it in ⚙ Settings.`
+        };
+      }
+
       const result = learningEvents(times, options);
 
       if (result.error) {
@@ -372,6 +419,35 @@
       label = LABELS.learning;
       icon = "📚";
       summary = `${formatClock(parseTime(times.learning))}, ${formatLength(Number(times.learningMinutes))}`;
+    } else if (kind === "timein") {
+      // The whole day: start messages at Time in, then buffer, out and
+      // byebye at Time out.
+      const span = shiftSpan(times);
+
+      events = SHIFT.timeInStart.map(item => ({
+        minute: span.start + item.offset,
+        text: item.text,
+        type: "shift",
+        chat: item.chat,
+        optional: true,
+        now: item.now === true
+      }));
+
+      events.push(
+        { minute: span.buffer, text: "buffer", type: "shift" },
+        { minute: span.end, text: "out", type: "shift" },
+        {
+          minute: span.end,
+          offsetSec: options.byebyeDelaySec ?? 15,
+          text: options.byebyeText || "byebye",
+          type: "shift",
+          chat: "team"
+        }
+      );
+
+      label = "Time In";
+      icon = "▶";
+      summary = formatRange(span.start, span.end);
     } else if (kind === "snack" || kind === "meal") {
       const item = breakInfo(kind, times);
 
@@ -389,9 +465,10 @@
     // Time In posts "buffer" and "out" at the end of the shift, so nothing
     // scheduled posts at or after buffer time (minutes past midnight count
     // as later than buffer too).
-    const buffer = parseTime(SHIFT.bufferTime);
+    // Time In's own plan is the one that posts buffer and out.
+    const buffer = shiftSpan(times).buffer;
     const all = finalize(events);
-    const messages = buffer === null
+    const messages = kind === "timein"
       ? all
       : all.filter(message => message.minute < buffer);
 
@@ -408,7 +485,10 @@
       summary,
       messages,
       lines: groupByMinute(messages),
-      startSec: messages[0].sec,
+      // The flow skips the whole plan when this time has passed. Messages
+      // marked optional (Time In's start) are skipped on their own instead.
+      startSec: (messages.find(message => !message.optional) || messages[0]).sec,
+      firstSec: messages[0].sec,
       // Set when something was left out because Time In takes over.
       endsAtBuffer: messages.length < all.length ? buffer : null
     };
@@ -445,6 +525,7 @@
     formatLength,
     resolveTimes,
     validateTimes,
+    shiftSpan,
     breakWindow,
     relevantBreaks,
     buildPlan,

@@ -79,30 +79,35 @@ const actionInfo = {
 
 // In "Scheduled" mode these buttons become scheduled plans.
 const scheduledVariants = {
+  TIME_IN: "TIME_IN_SCHED",
   SNACK: "SNACK_SCHED",
   [MEAL.nowAction]: MEAL.scheduledAction,
   LEARNING: "LEARNING_SCHED"
 };
 
 const scheduledKinds = {
+  TIME_IN_SCHED: "timein",
   SNACK_SCHED: "snack",
   [MEAL.scheduledAction]: "meal",
   LEARNING_SCHED: "learning"
 };
 
 const kindInfo = {
+  timein: { label: "Time In", icon: "▶" },
   snack: { label: "Snack Break", icon: "☕" },
   meal: { label: MEAL.label, icon: MEAL.icon },
   learning: { label: "Learning Time", icon: "📚" }
 };
 
 const nowText = {
+  timeInDescription: "Start your time in",
   snackDescription: `${DURATIONS.snack} minute break`,
   mealDescription: "1 hour break",
   learningDescription: "Training, then (learning time)"
 };
 
 const descriptionKinds = {
+  timeInDescription: "timein",
   snackDescription: "snack",
   mealDescription: "meal",
   learningDescription: "learning"
@@ -261,25 +266,36 @@ function currentOptions() {
 
 /* PLAN TIMELINE */
 
-function messageKind(text) {
-  if (text === "training" || text === "(learning time)") {
+// Colour group for a message: learning, break, back or shift (Time In).
+function messageKind(item) {
+  if (item.type === "training" || item.type === "learning") {
     return "learning";
   }
 
-  return text === "back" ? "back" : "break";
+  return item.type || "break";
 }
 
 // What's happening between two rows, e.g. "Learning · 1 hour".
-function gapText(texts, minutes) {
-  const last = texts[texts.length - 1];
+function gapText(items, minutes) {
+  const last = items[items.length - 1];
   const kind = messageKind(last);
-  const label = kind === "learning"
-    ? "Learning"
-    : kind === "back"
-      ? "Working"
-      : last.charAt(0).toUpperCase() + last.slice(1);
+  let label;
+
+  if (kind === "learning") {
+    label = "Learning";
+  } else if (kind === "back" || last.text === "in") {
+    label = "Working";
+  } else if (last.text === "buffer") {
+    label = "Buffer";
+  } else {
+    label = last.text.charAt(0).toUpperCase() + last.text.slice(1);
+  }
 
   return `${label} · ${formatLength(minutes)}`;
+}
+
+function chipText(item) {
+  return item.chat === "team" ? `${item.text} · team chat` : item.text;
 }
 
 function element(tag, className, text) {
@@ -316,19 +332,22 @@ function buildTimeline(plan) {
   const nodes = [];
 
   plan.lines.forEach((line, index) => {
-    const lastKind = messageKind(line.texts[line.texts.length - 1]);
-    const [clock, period] = formatClock(line.minute).split(" ");
+    const lastKind = messageKind(line.items[line.items.length - 1]);
+    const [clock, period] = line.now ? ["Now", ""] : formatClock(line.minute).split(" ");
 
     const row = element("div", `tl-row tl-${lastKind}`);
     row.setAttribute("role", "listitem");
 
     const time = element("span", "tl-time", clock);
-    time.append(element("small", "", period));
+
+    if (period) {
+      time.append(element("small", "", period));
+    }
 
     const chips = element("div", "tl-chips");
 
-    for (const text of line.texts) {
-      chips.append(element("span", `tl-chip tl-${messageKind(text)}`, text));
+    for (const item of line.items) {
+      chips.append(element("span", `tl-chip tl-${messageKind(item)}`, chipText(item)));
     }
 
     row.append(time, element("span", "tl-dot"), chips);
@@ -339,7 +358,9 @@ function buildTimeline(plan) {
     if (next) {
       const gap = element("div", `tl-gap tl-${lastKind}`);
       gap.setAttribute("aria-hidden", "true");
-      gap.append(element("span", "", gapText(line.texts, next.minute - line.minute)));
+      gap.append(element("span", "", line.now
+        ? `Waiting for Time in · ${formatClock(next.minute)}`
+        : gapText(line.items, next.minute - line.minute)));
       nodes.push(gap);
     }
   });
@@ -347,11 +368,11 @@ function buildTimeline(plan) {
   // Show where Time In takes over, when the plan stops at buffer time.
   if (plan.endsAtBuffer !== null && plan.endsAtBuffer !== undefined) {
     const last = plan.lines[plan.lines.length - 1];
-    const lastKind = messageKind(last.texts[last.texts.length - 1]);
+    const lastKind = messageKind(last.items[last.items.length - 1]);
 
     const gap = element("div", `tl-gap tl-${lastKind}`);
     gap.setAttribute("aria-hidden", "true");
-    gap.append(element("span", "", gapText(last.texts, plan.endsAtBuffer - last.minute)));
+    gap.append(element("span", "", gapText(last.items, plan.endsAtBuffer - last.minute)));
 
     // Time In posts "out" 15 minutes after "buffer".
     const outMinute = plan.endsAtBuffer + 15;
@@ -382,7 +403,10 @@ function renderPlanPreview() {
     return;
   }
 
-  const plan = buildPlan(kind, scheduleTimes, currentOptions());
+  const plan = buildPlan(kind, scheduleTimes, {
+    ...currentOptions(),
+    byebyeText: "byebye message"
+  });
 
   if (plan.error) {
     preview.hidden = true;
@@ -458,7 +482,9 @@ for (const [id, action] of Object.entries(buttonActions)) {
       $("modalIcon").textContent = kindInfo[kind].icon;
       $("modalText").textContent = kind === "learning"
         ? `Starts ${formatClock(learningStart)}.`
-        : "These messages will be posted:";
+        : kind === "timein"
+          ? "Your hours from ⚙ Settings. If you schedule this after Time in, the start messages are skipped and the rest still posts:"
+          : "These messages will be posted:";
     } else {
       const info = actionInfo[selectedAction];
 

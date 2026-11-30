@@ -148,7 +148,10 @@ Click the step to open its panel. Click the step's name at the top of the panel,
            "type": "object",
            "properties": {
              "sec": { "type": "integer" },
-             "text": { "type": "string" }
+             "text": { "type": "string" },
+             "chat": { "type": "string" },
+             "optional": { "type": "boolean" },
+             "now": { "type": "boolean" }
            }
          }
        }
@@ -421,7 +424,7 @@ For each case, click the **+** inside the case box to add its first step. Add la
 
 ### Scheduled (SCHEDULE)
 
-This one case handles every **Scheduled** button: Snack Break, Dinner and Learning Time. Tempo works out the whole plan from your Settings (including which breaks you ticked) and sends a list of messages with their times. This case waits for each time and posts each message.
+This one case handles every **Scheduled** button: Time In, Snack Break, Dinner and Learning Time. Tempo works out the whole plan from your Settings (your hours, and which breaks you ticked) and sends a list of messages with their times. This case waits for each time and posts each message to the right chat.
 
 It uses Power Automate's clock and today's date, never your laptop's, so a wrong computer time can't affect it.
 
@@ -448,6 +451,26 @@ It uses Power Automate's clock and today's date, never your laptop's, so a wrong
 2. **Add an action**, search:
 
    ```text
+   Compose
+   ```
+
+   Pick **Compose**. **Rename it first** to exactly:
+
+   ```text
+   RunStart
+   ```
+
+   Then click **Inputs** → **fx**, paste this, then click **Add**:
+
+   ```text
+   utcNow()
+   ```
+
+   This remembers when the request arrived, so Scheduled Time In can skip `good morning` and `in` if you click after your Time in.
+
+3. **Add an action**, search:
+
+   ```text
    Condition
    ```
 
@@ -466,7 +489,7 @@ It uses Power Automate's clock and today's date, never your laptop's, so a wrong
      ticks(addSeconds(outputs('PHMidnight'),triggerBody()?['startSec']))
      ```
 
-   This checks that the first message's time hasn't passed yet. The Condition now has a **True** box and a **False** box.
+   This checks that the plan's main start time hasn't passed yet. The Condition now has a **True** box and a **False** box.
 
 **Inside True**, add:
 
@@ -490,7 +513,32 @@ It uses Power Automate's clock and today's date, never your laptop's, so a wrong
 
    When Concurrency control is off, Power Automate runs up to 20 messages at once, and two messages a few seconds apart could post in the wrong order.
 
-**Inside the Apply to each box**, add:
+**Inside the Apply to each box**, add a Condition that decides whether to post each message:
+
+1. **Add an action**, search:
+
+   ```text
+   Condition
+   ```
+
+   Pick **Condition**. Rename it to `Post it` (optional), then set it up:
+
+   - Click the left **Choose a value** → **fx**, paste this expression, then click **Add**:
+
+     ```text
+     or(not(equals(item()?['optional'],true)),less(ticks(outputs('RunStart')),ticks(addSeconds(outputs('PHMidnight'),item()?['sec']))))
+     ```
+
+   - Leave the middle box as **is equal to**.
+   - Click the right **Choose a value** → **fx**, paste this, then click **Add**:
+
+     ```text
+     true
+     ```
+
+   It posts every message, except Time In's start messages when you clicked after your Time in.
+
+**Inside the Post it Condition's True box**, add:
 
 1. **Add an action**, search:
 
@@ -501,22 +549,63 @@ It uses Power Automate's clock and today's date, never your laptop's, so a wrong
    Click **Timestamp** → **fx**, paste this expression, then click **Add**:
 
    ```text
-   addSeconds(outputs('PHMidnight'),item()?['sec'])
+   if(equals(item()?['now'],true),addSeconds(outputs('RunStart'),5),addSeconds(outputs('PHMidnight'),item()?['sec']))
    ```
 
+   Each message waits for its time. Messages Tempo marks "now" (morning's `good morning`) post about 5 seconds after you schedule Time In instead.
+
 2. **Add an action**, search:
+
+   ```text
+   Condition
+   ```
+
+   Pick **Condition**. Rename it to `Team chat` (optional), then set it up:
+
+   - Click the left **Choose a value** → **fx**, paste this expression, then click **Add**:
+
+     ```text
+     item()?['chat']
+     ```
+
+   - Leave the middle box as **is equal to**.
+   - Click the right **Choose a value** and type:
+
+     ```text
+     team
+     ```
+
+**Inside the Team chat Condition's True box**, add one Teams message:
+
+1. **Add an action**, search:
 
    ```text
    Post message in a chat or channel
    ```
 
-   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat**. For **Message**, don't type text. Click **Message** → **fx**, paste this, then click **Add**:
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Team chat**. For **Message**, click **Message** → **fx**, paste this, then click **Add**:
 
    ```text
    item()?['text']
    ```
 
-   This posts whatever Tempo sent: `snack break`, `dinner`, `training`, `(learning time)` or `back`.
+**Inside the Team chat Condition's False box**, add one Teams message:
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat**. For **Message**, click **Message** → **fx**, paste this, then click **Add**:
+
+   ```text
+   item()?['text']
+   ```
+
+Leave the **Post it** Condition's **False** box empty.
+
+Messages Tempo marks for the team chat (`good morning` and byebye) go to your Team chat; everything else goes to your Attendance chat.
 
 **Inside False**, add:
 

@@ -10,6 +10,7 @@ const {
 
 // Popup actions that become one "SCHEDULE" request with timed messages.
 const scheduledKinds = {
+  TIME_IN_SCHED: "timein",
   SNACK_SCHED: "snack",
   [SHIFT.meal.scheduledAction]: "meal",
   LEARNING_SCHED: "learning"
@@ -17,6 +18,7 @@ const scheduledKinds = {
 
 const allowedActions = new Set([
   "TIME_IN",
+  "TIME_IN_SCHED",
   "SNACK",
   SHIFT.meal.nowAction,
   "SNACK_SCHED",
@@ -210,7 +212,10 @@ async function sendAction(action, options) {
       } else {
         plan = buildPlan(kind, resolveTimes(data.scheduleTimes), {
           includeSnack: options?.includeSnack === true,
-          includeMeal: options?.includeMeal === true
+          includeMeal: options?.includeMeal === true,
+          // Scheduled Time In posts a saved byebye message 10-24 s after out.
+          byebyeText: pickByebyeMessage(data.byebyeMessages),
+          byebyeDelaySec: 10 + Math.floor(Math.random() * 15)
         });
 
         if (plan.error) {
@@ -224,7 +229,7 @@ async function sendAction(action, options) {
             action: "SCHEDULE",
             label: plan.label,
             startSec: plan.startSec,
-            messages: plan.messages.map(({ sec, text }) => ({ sec, text }))
+            messages: plan.messages.map(({ sec, text, chat, optional, now }) => ({ sec, text, chat, optional, now }))
           };
         }
       }
@@ -270,10 +275,20 @@ async function sendAction(action, options) {
         // when its start time has already passed.
         const serverSec = phSecondsFromHttpDate(response.headers.get("date"));
 
-        if (serverSec !== null && serverSec >= plan.startSec) {
+        if (serverSec !== null && serverSec >= plan.startSec && kind === "timein") {
+          result = {
+            type: "error",
+            message: `Too late to schedule Time In. Your day's end buffer was at ${formatClock(plan.startSec / 60)}, and it's already ${formatClock(serverSec / 60)} by Power Automate's clock, so the flow skipped it. Check Time out in ⚙ Settings.`
+          };
+        } else if (serverSec !== null && serverSec >= plan.startSec) {
           result = {
             type: "error",
             message: `Too late to schedule ${plan.label}. It starts at ${formatClock(plan.startSec / 60)}, but it's already ${formatClock(serverSec / 60)} by Power Automate's clock, so the flow skipped it. Switch to "Now", or change the time in ⚙ Settings.`
+          };
+        } else if (serverSec !== null && serverSec >= plan.firstSec) {
+          result = {
+            type: "success",
+            message: `✓ ${plan.label} scheduled for ${plan.summary}. Its start time has already passed, so the start messages were skipped.`
           };
         } else {
           result = {
