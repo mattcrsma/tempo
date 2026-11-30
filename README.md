@@ -152,12 +152,12 @@ Your saved settings are kept, as long as the folder stays in the same place.
 
 This repository has a ready-made flow for each shift. It's a complete, tested flow with every case, Time In and the Scheduled case already built. You import it and pick your own chats.
 
-| Shift | File |
-| --- | --- |
-| Morning | [`templates/tempo-flow-morning.zip`](templates/tempo-flow-morning.zip) |
-| Mid | [`templates/tempo-flow-mid.zip`](templates/tempo-flow-mid.zip) |
+| Shift | Download | File in this repository |
+| --- | --- | --- |
+| Morning | [**Download tempo-flow-morning.zip**](https://github.com/mattcrsma/tempo/raw/main/templates/tempo-flow-morning.zip) | [`templates/tempo-flow-morning.zip`](templates/tempo-flow-morning.zip) |
+| Mid | [**Download tempo-flow-mid.zip**](https://github.com/mattcrsma/tempo/raw/main/templates/tempo-flow-mid.zip) | [`templates/tempo-flow-mid.zip`](templates/tempo-flow-mid.zip) |
 
-1. **Download the file** for your shift. On GitHub, click the file name, then the **Download raw file** button (a downward arrow, top right). Don't unzip it.
+1. **Download the file** for your shift: click its **Download** link above, and it saves to your **Downloads** folder. Don't unzip it. (Or open the file in this repository and click **Download raw file**, the downward arrow at the top right.)
 2. Go to [make.powerautomate.com](https://make.powerautomate.com/) and click **My flows** in the left menu.
 3. Click **Import** → **Import Package (Legacy)**.
 4. Click **Upload**, choose the `.zip` you downloaded, and wait for it to load.
