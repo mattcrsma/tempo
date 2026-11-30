@@ -163,17 +163,23 @@ This repository has a ready-made flow for each shift. It's a complete, tested fl
 4. Click **Upload**, choose the `.zip` you downloaded, and wait for it to load.
 5. Under **Review Package Content**:
    1. Next to the flow (**Tempo Morning** or **Tempo Mid**), click the **Action** column (it may say **Update**). Choose **Create as new** and click **Save**.
-   2. Next to **Your Microsoft Teams connection**, click **Select during import**. Pick your own Teams connection (or click **+ Create new**, sign in, then pick it) and click **Save**.
-6. Click **Import**. Wait for "All package resources were successfully imported".
-7. Click **Open flow**.
-8. **Pick your chats.** Every Teams step shows **PICK YOUR TEAM CHAT** or **PICK YOUR ATTENDANCE CHAT** in **Group chat**. Click each Teams step and choose the matching chat from the **Group chat** list:
+   2. Next to **Microsoft Teams account (pick yours)**, click **Select during import**. Click your Teams account (your work email) so it shows a tick, then click **Save**. If your email isn't listed, click **+ Create new**, sign in to Teams, click **Refresh list**, then pick it.
+   3. Back on the **Import package** page, click the blue **Import** button at the bottom. Clicking **Save** in the panel only saves your choice; it doesn't import.
+6. Wait for "All package resources were successfully imported".
+7. Click **Open flow**. You can also find it later in **My flows → Cloud flows** as **Tempo Morning** or **Tempo Mid** (press **F5** if it isn't listed yet).
+8. **Pick your chats.** Do this for every Teams step (the ones with the Teams icon):
+   1. Click the step. In its panel, **Body/recipient** shows **PICK YOUR TEAM CHAT** or **PICK YOUR ATTENDANCE CHAT**. Note which one.
+   2. Click the **X** next to **Body/recipient**. A **Group chat** dropdown appears, and the **Message** stays as it is.
+   3. Click **Group chat** and choose the matching chat by name:
 
-   | Group chat says | Choose | Morning | Mid |
-   | --- | --- | --- | --- |
-   | PICK YOUR TEAM CHAT | Your team chat (good morning, byebye) | 3 steps | 2 steps |
-   | PICK YOUR ATTENDANCE CHAT | Your attendance chat (in, out, buffer, breaks, back, learning) | 13 steps | 14 steps |
+      | Body/recipient said | Choose | Morning | Mid |
+      | --- | --- | --- | --- |
+      | PICK YOUR TEAM CHAT | Your team chat (good morning, byebye) | 3 steps | 2 steps |
+      | PICK YOUR ATTENDANCE CHAT | Your attendance chat (in, out, buffer, breaks, back, learning) | 13 steps | 14 steps |
 
-   The Teams steps are inside each Switch case, inside **Default** (Time In), and inside the **Scheduled** case (**Apply to each → Post it → Team chat**, two steps). Expand each box to find them. If you post everything in one chat, pick that chat everywhere.
+   **Don't change Post in** to fix the chat. Switching it away and back also clears the Message, and you'd have to retype it.
+
+   The Teams steps are inside each Switch case, inside **Default** (Time In), and inside the **Scheduled** case (**Apply to each → Post it → Team chat**: **Post to team chat** and **Post to attendance chat**). Expand each box to find them. If you post everything in one chat, pick that chat everywhere.
 9. Click **Save**. If Power Automate shows an error, it names a Teams step you missed.
 10. Make sure the flow is **On**, then continue with [Copy your HTTP POST URL](#3-copy-your-http-post-url).
 
@@ -387,7 +393,8 @@ If delivery cannot be confirmed, inspect run history before retrying. The flow m
 
 | Problem | What to check |
 | --- | --- |
-| Imported flow: a step says PICK YOUR TEAM CHAT or PICK YOUR ATTENDANCE CHAT | You missed that Teams step when picking chats. Choose your chat in its **Group chat** field and save. |
+| Imported flow: a step says PICK YOUR TEAM CHAT or PICK YOUR ATTENDANCE CHAT | You missed that Teams step. Click it, click the **X** next to **Body/recipient**, then pick your chat in **Group chat**. |
+| Imported flow: Message is empty after changing a step | **Post in** was switched away and back, which clears the Message. Retype it: the step's name shows what it posts. For **Post to team chat** / **Post to attendance chat**, use the expression `item()?['text']`; for **BYEBYE**, use `outputs('ByeMsg')`. |
 | “Manifest file is missing or unreadable” | You picked the wrong folder in **Load unpacked**. Pick `timein-morning` or `timein-mid` (the folder with `manifest.json` inside), not `tempo-main`. |
 | Settings will not open | Confirm `options.html` and `options.js` are present, then reload Tempo. |
 | Could not load settings | Reload Tempo at `chrome://extensions` or `edge://extensions`, close old Settings tabs, and reopen Settings. |
