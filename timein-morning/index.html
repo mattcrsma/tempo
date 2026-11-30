@@ -378,6 +378,167 @@
       line-height: 1.6;
     }
 
+    .plan-options {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: -8px 0 12px;
+    }
+
+    .plan-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .plan-option input {
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      accent-color: #2563eb;
+    }
+
+    /* Scheduled plan timeline */
+    .timeline {
+      --tl-learning: #7c3aed;
+      --tl-learning-bg: #f5f3ff;
+      --tl-break: #ea580c;
+      --tl-break-bg: #fff7ed;
+      --tl-back: #16a34a;
+      --tl-back-bg: #f0fdf4;
+      --tl-line: var(--border);
+
+      margin: 0 0 14px;
+      padding: 12px 12px 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--background);
+    }
+
+    body.dark .timeline {
+      --tl-learning: #c4b5fd;
+      --tl-learning-bg: #2e1065;
+      --tl-break: #fdba74;
+      --tl-break-bg: #431407;
+      --tl-back: #86efac;
+      --tl-back-bg: #052e16;
+    }
+
+    .tl-row,
+    .tl-gap {
+      display: grid;
+      grid-template-columns: 50px 14px 1fr;
+      column-gap: 8px;
+    }
+
+    .tl-row {
+      align-items: center;
+    }
+
+    .tl-time {
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .tl-time small {
+      margin-left: 2px;
+      color: var(--muted);
+      font-size: 8px;
+      font-weight: 600;
+    }
+
+    .tl-dot {
+      width: 12px;
+      height: 12px;
+      justify-self: center;
+      border: 3px solid var(--tl-color);
+      border-radius: 50%;
+      background: var(--surface);
+      box-sizing: border-box;
+    }
+
+    .tl-learning { --tl-color: var(--tl-learning); --tl-bg: var(--tl-learning-bg); }
+    .tl-break { --tl-color: var(--tl-break); --tl-bg: var(--tl-break-bg); }
+    .tl-back { --tl-color: var(--tl-back); --tl-bg: var(--tl-back-bg); }
+    .tl-end { --tl-color: var(--muted); --tl-bg: transparent; }
+
+    .tl-row.tl-end .tl-time {
+      color: var(--muted);
+    }
+
+    .tl-chip.tl-end {
+      border: 1px dashed var(--border);
+      font-weight: 600;
+    }
+
+    .tl-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 2px 0;
+    }
+
+    .tl-chip {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--tl-bg);
+      color: var(--tl-color);
+      font-size: 10px;
+      font-weight: 650;
+      line-height: 1.6;
+      white-space: nowrap;
+    }
+
+    .tl-gap {
+      min-height: 26px;
+    }
+
+    .tl-gap::before {
+      content: "";
+      grid-column: 2;
+      width: 2px;
+      justify-self: center;
+      background: var(--tl-line);
+      border-radius: 2px;
+    }
+
+    .tl-gap span {
+      grid-column: 3;
+      align-self: center;
+      color: var(--muted);
+      font-size: 9.5px;
+    }
+
+    .tl-gap.tl-learning::before,
+    .tl-gap.tl-break::before {
+      background: var(--tl-color);
+      opacity: 0.45;
+    }
+
+    .plan-error {
+      margin: 0 0 14px;
+      color: #dc2626;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    body.dark .plan-error {
+      color: #fca5a5;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
     .modal-buttons {
       display: flex;
       gap: 8px;
@@ -534,6 +695,21 @@
     <div id="modalIcon" class="modal-icon">▶</div>
     <h2 id="modalTitle">Confirm action</h2>
     <p id="modalText" class="modal-text"></p>
+
+    <div id="planOptions" class="plan-options" hidden>
+      <label class="plan-option">
+        <input id="includeSnack" type="checkbox">
+        <span id="includeSnackText">Include Snack Break</span>
+      </label>
+
+      <label class="plan-option">
+        <input id="includeMeal" type="checkbox">
+        <span id="includeMealText">Include Lunch</span>
+      </label>
+    </div>
+
+    <div id="planPreview" class="timeline" role="list" aria-label="Messages that will be posted" hidden></div>
+    <p id="planError" class="plan-error" role="alert" hidden></p>
 
     <div class="modal-buttons">
       <button id="cancelButton" class="modal-button" type="button">

@@ -1,6 +1,6 @@
 # Tempo
 
-A lightweight Chrome extension for triggering work time-entry actions through Microsoft Power Automate.
+A lightweight browser extension for **Google Chrome** and **Microsoft Edge** that triggers work time-entry actions through Microsoft Power Automate.
 
 Tempo sends your selected action to your own Power Automate HTTP endpoint. Each user connects their own flow through a Settings tab—no code changes required.
 
@@ -20,9 +20,10 @@ Both work the same way. The differences are the meal break (Lunch for morning, D
 - 🍱 Lunch (morning) or 🍽️ Dinner (mid) with automatic Back after 1 hour
 - 📚 Learning Time: sends “training”, then “(learning time)”
 - 🕒 **Now / Scheduled** toggle for Snack Break, Lunch/Dinner and Learning Time
-  - Scheduled Learning Time starts at its time, pauses for the meal break, then continues
-  - Only works if sent before the start time, otherwise Tempo shows an error
-- ⏰ **Break schedule** in Settings: choose your own start times for Snack Break, Lunch/Dinner and Learning Time
+  - Scheduled Learning Time has a start time and a length. When you confirm it, tick which breaks to include that day and preview every message.
+  - A break during Learning Time pauses it; learning continues afterwards for the time left
+  - Only works if sent before the start time, judged by Power Automate's clock (a wrong laptop time or date doesn't matter)
+- ⏰ **Break schedule** in Settings: choose your own Snack Break, Lunch/Dinner and Learning Time start times, and how long Learning Time lasts
 - ☕ Snack Break (RTO) and 🍱/🍽️ Lunch/Dinner (RTO), without automatic Back
 - ↩ Standalone Back
 - ⚙ Settings tab for your Power Automate HTTP URL
@@ -44,7 +45,7 @@ Automatic messages and delays are handled by your Power Automate flow.
 
 ## Requirements
 
-- Google Chrome
+- Google Chrome or Microsoft Edge (a recent version)
 - A Microsoft work account with access to Power Automate and Microsoft Teams
 - Permission to create and run the flow
 - Licensing that covers the HTTP request trigger and the connectors you use
@@ -54,22 +55,95 @@ A Microsoft 365 subscription alone may not cover the premium HTTP request trigge
 
 ## 1. Install Tempo
 
-1. On this GitHub repository, click **Code → Download ZIP**.
-2. Extract the ZIP into a permanent folder.
-3. Open Chrome and go to:
+Tempo isn't in the Chrome Web Store or Edge Add-ons store. You download it from this page and load it into your browser yourself. It takes about 5 minutes.
+
+### Step 1: Download Tempo
+
+1. At the top of this GitHub page, click the green **Code** button.
+2. Click **Download ZIP**. A file named `tempo-main.zip` downloads.
+3. Open your **Downloads** folder, right-click `tempo-main.zip`, and choose **Extract All…** → **Extract**.
+4. Move the extracted `tempo-main` folder somewhere permanent, for example `Documents\Tempo`.
+
+**Keep this folder where it is.** The browser runs Tempo straight from it. If you move, rename or delete the folder, Tempo stops working and its saved settings are lost.
+
+Inside `tempo-main` you'll find two extension folders. You'll load the one for your shift:
+
+| Your shift | Folder to load |
+| --- | --- |
+| Morning | `timein-morning` |
+| Mid | `timein-mid` |
+
+### Step 2: Load Tempo into your browser
+
+Follow the steps for the browser you use.
+
+#### Google Chrome
+
+1. Open Chrome. In the address bar, type this and press **Enter**:
 
    ```text
    chrome://extensions
    ```
 
-4. Enable **Developer mode**.
-5. Click **Load unpacked**.
-6. Select the folder for your shift inside the extracted folder: `timein-morning` or `timein-mid` (the one containing `manifest.json`).
-7. Open Chrome’s Extensions menu and pin **Tempo Morning** or **Tempo Mid**.
+2. Turn on **Developer mode** with the switch at the **top right**.
+3. Click **Load unpacked** (top left).
+4. Open your `tempo-main` folder, click once on `timein-morning` or `timein-mid`, and click **Select Folder**.
 
-Keep the extension folder in its installed location.
+   Pick the shift folder itself, the one that contains `manifest.json`. Don't pick `tempo-main`. If Chrome says "Manifest file is missing or unreadable", you picked the wrong folder.
 
-**Upgrading from an older version?** The extension folder was renamed from `msteams-extension` to `timein-morning`. Remove the old Tempo in `chrome://extensions`, load `timein-morning` with **Load unpacked**, then enter your HTTP URL and byebye messages again in Settings. To use custom break times, also update your flow's scheduled cases (see [Updating a flow built before custom break times](docs/flow-setup-morning.md#updating-a-flow-built-before-custom-break-times)).
+5. **Tempo Morning** or **Tempo Mid** now appears in the list.
+
+#### Microsoft Edge
+
+1. Open Edge. In the address bar, type this and press **Enter**:
+
+   ```text
+   edge://extensions
+   ```
+
+2. Turn on **Developer mode** with the switch in the **left sidebar** (at the bottom; in some versions it's at the top right).
+3. Click **Load unpacked**.
+4. Open your `tempo-main` folder, click once on `timein-morning` or `timein-mid`, and click **Select Folder**.
+
+   Pick the shift folder itself, the one that contains `manifest.json`. Don't pick `tempo-main`.
+
+5. **Tempo Morning** or **Tempo Mid** now appears under **Installed extensions**.
+
+Edge may show a note about extensions from outside the store, or about Developer mode, when it starts. That's expected for extensions loaded this way. Leave Developer mode on.
+
+### Step 3: Pin Tempo to the toolbar
+
+1. Click the **puzzle-piece** icon (Extensions) at the top right of the browser.
+2. Find **Tempo Morning** or **Tempo Mid**.
+3. Click the **pin** icon next to it (in Edge, the **eye** icon: **Show in toolbar**).
+
+The Tempo icon now sits in your toolbar: dark yellow for morning, purple for mid. Click it to open the popup.
+
+### Step 4: Set up Tempo
+
+Tempo needs your own Power Automate flow to post messages. Do these in order:
+
+1. **Build your flow** with the guide for your shift: [morning](docs/flow-setup-morning.md) or [mid](docs/flow-setup-mid.md). It takes about 45 minutes.
+2. **Connect Tempo to the flow.** Click the Tempo icon → **⚙**, paste your flow's **HTTP URL**, and click **Save changes**. See [Save the URL in Tempo](#4-save-the-url-in-tempo).
+3. **Set your break schedule.** In the same Settings tab, under **Break schedule**:
+   1. Set your Snack Break, Lunch/Dinner and Learning Time times.
+   2. Tick **My flow has the SCHEDULE case**.
+   3. Click **Save schedule**.
+4. **Optional:** add byebye messages under **Time In messages**, then click **Save messages**.
+5. **Test it:** click **Back** → **Confirm**. `back` should appear in your Teams chat within a few seconds.
+
+Settings are saved separately in each browser. If you use Tempo in both Chrome and Edge, set it up in each one. Both can use the same flow URL.
+
+### Updating Tempo to a new version
+
+1. Download the new ZIP and extract it, as in Step 1.
+2. Copy the new `timein-morning` and `timein-mid` folders over the old ones in your permanent `tempo-main` folder. Choose **Replace the files in the destination** when asked.
+3. Go to `chrome://extensions` or `edge://extensions` and click the **Reload** (circular arrow) icon on Tempo.
+4. Close and reopen the Tempo popup.
+
+Your saved settings are kept, as long as the folder stays in the same place.
+
+**Coming from a very old version?** The extension folder used to be called `msteams-extension`. Remove the old Tempo from `chrome://extensions` or `edge://extensions`, load `timein-morning` with **Load unpacked**, and enter your HTTP URL and byebye messages again. Then update your flow, following [Updating a flow built with an older version of this guide](docs/flow-setup-morning.md#updating-a-flow-built-with-an-older-version-of-this-guide).
 
 ## 2. Build your Power Automate flow
 
@@ -90,24 +164,34 @@ Tempo sends a small JSON body to your flow. The guides already handle every fiel
 
 | Field | Sent with | Meaning |
 | --- | --- | --- |
-| `action` | every request | Which button was clicked, for example `SNACK` or `DINNER_SCHED` |
+| `action` | every request | Which button was clicked, for example `SNACK`, `DINNER` or `SCHEDULE` |
 | `byebyeMessage` | `TIME_IN` | One of your saved byebye messages. Left out if none are saved. |
-| `startAt` | scheduled actions | When the break or Learning Time starts (UTC) |
-| `backAt` | scheduled actions | When to post `back` (UTC) |
-| `mealAt` | `LEARNING_SCHED` | When Learning Time stops for lunch or dinner (UTC) |
+| `label` | `SCHEDULE` | What was scheduled, for example `Learning Time` |
+| `startSec` | `SCHEDULE` | When the first message posts, in seconds after midnight Philippine time |
+| `messages` | `SCHEDULE` | Every message to post, in order, each with its `sec` and `text` |
 
-Example:
+Every **Scheduled** button sends `SCHEDULE`. Tempo works out the full plan; the flow just waits for each time and posts each message. Times are seconds after midnight, Philippine time. The flow adds them to today's midnight using Power Automate's clock, so the laptop's clock and date are never used.
+
+Example: Learning Time at 10:00 AM for 4 hours, with Lunch at 1:00 PM ticked:
 
 ```json
 {
-  "action": "LEARNING_SCHED",
-  "startAt": "2026-11-27T02:00:00Z",
-  "mealAt": "2026-11-27T05:00:00Z",
-  "backAt": "2026-11-27T06:00:00Z"
+  "action": "SCHEDULE",
+  "label": "Learning Time",
+  "startSec": 36000,
+  "messages": [
+    { "sec": 36000, "text": "training" },
+    { "sec": 36003, "text": "(learning time)" },
+    { "sec": 46800, "text": "lunch" },
+    { "sec": 50400, "text": "back" },
+    { "sec": 50402, "text": "training" },
+    { "sec": 50405, "text": "(learning time)" },
+    { "sec": 54000, "text": "back" }
+  ]
 }
 ```
 
-`02:00:00Z` is 10:00 AM Philippine time.
+`36000` seconds is 10:00 AM; `54000` is 3:00 PM.
 
 ## 3. Copy your HTTP POST URL
 
@@ -132,7 +216,7 @@ Keep this URL private. Its signature allows requests to trigger your flow.
    ✓ Settings saved successfully on this browser.
    ```
 
-The URL is stored in Chrome extension local storage for your current browser profile.
+The URL is stored in the browser's extension storage for your current browser profile, in Chrome or Edge.
 
 ### Settings controls
 
@@ -147,13 +231,15 @@ Saving validates the URL format and local storage. It does not send a request to
 
 ### Break schedule
 
-**Settings → Break schedule** sets the start times used by **Scheduled** mode, in Philippine time:
+**Settings → Break schedule** sets the times used by **Scheduled** mode, in Philippine time:
 
 | Field | What it sets |
 | --- | --- |
-| Snack Break | Start of the 30-minute snack break |
-| Lunch / Dinner | Start of the 1-hour meal break |
-| Learning Time | When scheduled Learning Time starts. It pauses for Lunch/Dinner, then continues. |
+| Snack Break | Start of the 30-minute snack break. Morning shift: between 7:00 and 10:00 AM. |
+| Lunch / Dinner | Start of the 1-hour meal break. Morning shift: Lunch between 12:00 and 1:00 PM. |
+| Learning Time starts | When scheduled Learning Time starts |
+| Learning Time length | How much learning time you need, from 30 minutes up to 4 hours. Breaks don't count towards it. |
+| My flow has the SCHEDULE case | Turns Scheduled mode on. Tick it only after adding the SCHEDULE case from the flow guide. |
 
 1. Change the times.
 2. Check the note under each field, e.g. “Back at 10:30 AM”.
@@ -161,9 +247,27 @@ Saving validates the URL format and local storage. It does not send a request to
 
 **Reset to defaults** fills in your shift’s default times. Click **Save schedule** to keep them.
 
-Learning Time must start before Lunch/Dinner. Tempo will not save a schedule that breaks this rule.
+Scheduled mode stays off until **My flow has the SCHEDULE case** is ticked. This protects older flows, which would treat a scheduled request as Time In.
 
-Your flow must use the times Tempo sends, as set up in the flow guide for your shift. A flow that still has fixed times in its scheduled cases keeps using those, whatever Settings says.
+### How scheduled Learning Time works
+
+When you confirm a scheduled Learning Time, the popup shows a timeline of every message before you send. It only offers breaks that fall inside your learning time or right next to it; those start ticked, and you can untick one to skip it that day. Other breaks aren't shown — schedule them with their own button.
+
+| Example (Settings) | Ticked | Messages posted |
+| --- | --- | --- |
+| Learning 9:00, 4 hours | Lunch 1:00 | 9:00 training, (learning time) · 1:00 lunch · 2:00 back |
+| Learning 6:00, 4 hours | Snack 10:00 | 6:00 training, (learning time) · 10:00 snack break · 10:30 back |
+| Learning 1:00 PM, 2 hours; Lunch 12:00 | Lunch 12:00 | 12:00 lunch · 1:00 back, training, (learning time) · 3:00 back |
+| Learning 10:00, 1 hour | nothing | 10:00 training, (learning time) · 11:00 back |
+| Learning 10:00, 4 hours | Lunch 1:00 | 10:00 training, (learning time) · 1:00 lunch · 2:00 back, training, (learning time) · then Time In's buffer at 2:45 (no back at 3:00) |
+
+The rules:
+
+- A break during Learning Time pauses it. Learning continues after the break for the time left.
+- If learning finishes exactly when a break starts, the break message replaces `back`, and learning doesn't restart.
+- A break before or after Learning Time is posted as a normal break.
+- Nothing scheduled posts at or after buffer time (morning 2:45 PM, mid 11:45 PM). Time In posts `buffer` and `out`, so a plan that would end later simply stops there, and the preview shows "buffer · from Time In" as its last row. Learning Time must start before buffer time.
+- Tempo refuses a plan where learning starts during a ticked break, or two ticked breaks overlap.
 
 ## 5. Use Tempo
 
@@ -179,10 +283,10 @@ Scheduled actions use your **Break schedule** times.
 | ▶ Time In | `TIME_IN` | Runs the Default branch’s full schedule |
 | ☕ Snack Break | `SNACK` | Posts snack break, waits 30 minutes, then posts back |
 | 🍱 Lunch / 🍽️ Dinner | `LUNCH` / `DINNER` | Posts lunch or dinner, waits 60 minutes, then posts back |
-| ☕ Snack Break (Scheduled mode) | `SNACK_SCHED` | Waits until the snack time, posts snack break, then posts back 30 minutes later |
-| 🍱 Lunch / 🍽️ Dinner (Scheduled mode) | `LUNCH_SCHED` / `DINNER_SCHED` | Waits until the meal time, posts lunch or dinner, then posts back 1 hour later |
-| 📚 Learning Time | `LEARNING` | Posts training, waits 3 seconds, then posts (learning time) |
-| 📚 Learning Time (Scheduled mode) | `LEARNING_SCHED` | At the learning time posts training and (learning time), at the meal time posts lunch or dinner, 1 hour later posts back, then training and (learning time) again |
+| ☕ Snack Break (Scheduled mode) | `SCHEDULE` | At the snack time posts snack break, then back 30 minutes later |
+| 🍱 Lunch / 🍽️ Dinner (Scheduled mode) | `SCHEDULE` | At the meal time posts lunch or dinner, then back 1 hour later |
+| 📚 Learning Time | `LEARNING` | Posts training, waits 5 seconds, then posts (learning time) |
+| 📚 Learning Time (Scheduled mode) | `SCHEDULE` | Posts the plan you previewed: training and (learning time), any ticked breaks, and back when learning ends |
 | ☕ Snack Break (RTO) | `SNACKK` | Posts snack break only |
 | 🍱 Lunch / 🍽️ Dinner (RTO) | `LUNCHH` / `DINNERR` | Posts lunch or dinner only |
 | ↩ Back | `BACKK` | Posts back only |
@@ -196,7 +300,7 @@ The toggle beside **Choose an action below** switches the main **Snack Break**, 
 
 The toggle does not affect Time In or the RTO and Back buttons. It resets to **Now** every time the popup opens.
 
-Scheduled times use Philippine time (UTC+8). They only work if sent **before** the start time. If you confirm one after its start time, Tempo shows a “Too late” message and sends nothing. The flow performs the same check as a safety net, but the popup is where you will see the error.
+Scheduled times use Philippine time (UTC+8). They only work if sent **before** the start time. Power Automate decides this with its own clock, so a wrong laptop time or date doesn't matter. If the start time has passed, the flow skips the plan and Tempo shows a “Too late” message.
 
 A successful HTTP response means the request was accepted. Check Power Automate **Run history** to confirm the later Teams actions completed.
 
@@ -233,7 +337,7 @@ You can temporarily shorten delays to test automatic messages. Restore your inte
 
 To test custom byebye messages, send a Time In and open the **ByeMsg** step in run history. Its output should be one of your saved messages.
 
-To test Scheduled mode, set a Snack Break time a few minutes ahead in **Settings → Break schedule**, send it, and confirm the flow waits and posts at that time. In run history, the trigger outputs show the `startAt` and `backAt` values Tempo sent. Then try after the start time and confirm Tempo shows the “Too late” message and no run starts.
+To test Scheduled mode, set a Snack Break time a few minutes ahead in **Settings → Break schedule**, send it, and confirm the flow waits and posts at that time. In run history, the **Apply to each** box shows each message Tempo sent. Then try after the start time and confirm Tempo shows the “Too late” message and the run ends as Cancelled.
 
 Time In starts the full schedule, including later buffer, out, and byebye messages.
 
@@ -243,21 +347,24 @@ If delivery cannot be confirmed, inspect run history before retrying. The flow m
 
 | Problem | What to check |
 | --- | --- |
+| “Manifest file is missing or unreadable” | You picked the wrong folder in **Load unpacked**. Pick `timein-morning` or `timein-mid` (the folder with `manifest.json` inside), not `tempo-main`. |
 | Settings will not open | Confirm `options.html` and `options.js` are present, then reload Tempo. |
-| Could not load settings | Reload Tempo at `chrome://extensions`, close old Settings tabs, and reopen Settings. |
+| Could not load settings | Reload Tempo at `chrome://extensions` or `edge://extensions`, close old Settings tabs, and reopen Settings. |
 | Save cannot be confirmed | Click **Reload saved settings** to check the stored value, then retry if needed. |
 | URL rejected | Copy the full signed HTTP POST URL from the trigger. Supported hosts end in `.environment.api.powerplatform.com` or `.logic.azure.com`. |
 | HTTP 401 or 403 | Check the current URL and trigger authentication. This version does not provide OAuth sign-in. |
 | HTTP 400 | Check the request schema and action values. |
 | Delivery cannot be confirmed | Check your connection and Power Automate run history before retrying. |
 | Request accepted but no Teams message | Inspect the selected branch, Teams connection, destination chat, and run errors. |
-| “Too late to schedule…” | Scheduled actions must be sent before their start time in **Settings → Break schedule** (Philippine time). Switch to **Now** to start immediately, or pick a later time. |
-| Flow ignores my Settings times | The flow’s scheduled cases still use fixed times. Follow [Updating a flow built before custom break times](docs/flow-setup-morning.md#updating-a-flow-built-before-custom-break-times). |
-| “Learning Time must start before…” | Scheduled Learning Time pauses for the meal break, so its start time must be earlier than Lunch/Dinner. |
-| A button runs Time In | Its case is missing from the Switch, so the request fell into Default. Check the case names for your shift (for example `DINNER_SCHED`, not `LUNCH_SCHED`, on mid shift). |
+| “Too late to schedule…” | The start time has already passed by Power Automate's clock. Switch to **Now**, or pick a later time. |
+| Scheduled mode won't switch on | In Settings, tick **My flow has the SCHEDULE case** and click **Save schedule**. Add the SCHEDULE case to your flow first. |
+| “Learning Time starts … during …” | Learning would start during a ticked break. Untick that break, or change a time in Settings. |
+| “… overlap” | Two ticked breaks overlap. Untick one, or change a time in Settings. |
+| A button runs Time In | Its case is missing from the Switch, so the request fell into Default. Check the case names for your shift, including `SCHEDULE`. |
+| Flow built with an older guide | Follow [Updating a flow built with an older version of this guide](docs/flow-setup-morning.md#updating-a-flow-built-with-an-older-version-of-this-guide). |
 | Byebye always says “byebye” | Check that messages are saved in Settings, that the **ByeMsg** Compose exists, and that the final Teams message uses its **Outputs**. |
 | Missing icon | Confirm `images/` contains `icon.png`, `icon16.png`, `icon32.png`, `icon48.png` and `icon128.png`. |
-| Old icon or old buttons still show | Chrome may be loading a different copy of the extension. In `chrome://extensions`, click **Details** on Tempo and check that **Source** points to your `timein-morning` or `timein-mid` folder. |
+| Old icon or old buttons still show | The browser may be loading a different copy of the extension. In `chrome://extensions` or `edge://extensions`, click **Details** on Tempo and check that **Source** points to your `timein-morning` or `timein-mid` folder. |
 | Error mentions `url-validation.js` | You have mixed old and new files. The current version does not use that file. Replace the outdated code and reload. |
 | Error mentions `shift.js` or `schedule.js` | One of these files is missing from the extension folder. Copy the whole `timein-morning` or `timein-mid` folder again and reload. |
 | Old errors still appear | Clear existing errors, reload Tempo, and check whether a new error appears. |
@@ -265,9 +372,9 @@ If delivery cannot be confirmed, inspect run history before retrying. The flow m
 
 To reload:
 
-1. Open `chrome://extensions`.
-2. Find **Tempo**.
-3. Click **Reload**.
+1. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge).
+2. Find **Tempo Morning** or **Tempo Mid**.
+3. Click the **Reload** (circular arrow) icon.
 4. Close and reopen the popup and Settings tab.
 
 Keep the same installation folder when updating. Uninstalling the extension removes its saved local settings.
@@ -277,7 +384,7 @@ Keep the same installation folder when updating. Uninstalling the extension remo
 - Each user supplies their own Power Automate HTTP URL.
 - No personal HTTP URL is included in the source code.
 - The URL, theme preference, saved byebye messages, break schedule, and last request result are stored locally using `chrome.storage.local`.
-- Tempo does not use Chrome sync storage, analytics, or its own server.
+- Tempo does not use browser sync storage, analytics, or its own server.
 - When an action is confirmed, Tempo sends a JSON body containing the selected action to the saved endpoint. For Time In, the body also includes one randomly chosen byebye message, if you saved any. Scheduled actions also include their start and back times.
 - Your flow controls any subsequent Teams messages or other processing.
 - The extension does not read your tabs or inject scripts into websites.

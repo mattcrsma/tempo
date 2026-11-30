@@ -264,12 +264,54 @@
 
     .time-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 16px;
     }
 
-    .time-field input {
+    .time-field input,
+    .time-field select {
       height: 50px;
+    }
+
+    select {
+      width: 100%;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--input);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+    }
+
+    .ready-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 22px 0 0;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+
+    .ready-row input {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      margin: 2px 0 0;
+      accent-color: #2f6df6;
+    }
+
+    .ready-row small {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-weight: 400;
     }
 
     .time-note {
@@ -314,7 +356,7 @@
       }
 
       .time-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: 1fr 1fr;
       }
     }
   </style>
@@ -418,11 +460,12 @@
       <h2>Break schedule</h2>
 
       <p class="description">
-        Start times used by <strong>Scheduled</strong> mode, in Philippine
-        time. Snack Break lasts 30 minutes and
-        <span class="meal-name">Lunch</span> lasts 1 hour. Scheduled
-        Learning Time starts at its own time, pauses for
-        <span class="meal-name-lower">lunch</span>, then continues.
+        Times used by <strong>Scheduled</strong> mode.
+        Snack Break lasts 30 minutes and
+        <span class="meal-name">Lunch</span> lasts 1 hour. When you
+        schedule Learning Time, you choose which breaks to include that day.
+        A break during Learning Time pauses it, and learning continues
+        afterwards for the time left.
       </p>
 
       <form id="scheduleForm" novalidate>
@@ -440,16 +483,34 @@
           </label>
 
           <label class="time-field" for="learningTime">
-            Learning Time
+            Learning Time starts
             <input id="learningTime" type="time" step="60" required disabled>
             <span id="learningNote" class="time-note"></span>
           </label>
+
+          <label class="time-field" for="learningLength">
+            Learning Time length
+            <select id="learningLength" disabled></select>
+            <span id="learningLengthNote" class="time-note"></span>
+          </label>
         </div>
 
+        <label class="ready-row" for="scheduleReady">
+          <input id="scheduleReady" type="checkbox" disabled>
+          <span>
+            My flow has the SCHEDULE case
+            <small>
+              Scheduled mode stays off until you tick this. Without the
+              SCHEDULE case, your flow would treat scheduled requests as
+              Time In.
+            </small>
+          </span>
+        </label>
+
         <p class="help">
-          Your Power Automate flow must use the times Tempo sends. If your
-          flow still has fixed times in its scheduled steps, it keeps using
-          those. See “Scheduled cases” in the README.
+          Scheduled requests use Power Automate's clock, not this computer's,
+          so a wrong laptop time or date doesn't affect them. See the flow
+          guide for your shift to add the SCHEDULE case.
         </p>
 
         <div class="actions">

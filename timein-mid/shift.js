@@ -20,5 +20,17 @@ globalThis.TEMPO_SHIFT = Object.freeze({
     snack: "18:00",
     meal: "20:00",
     learning: "18:00"
+  }),
+
+  // When Time In posts "buffer" (then "out" 15 minutes later). Scheduled
+  // plans never post at or after this time, because Time In owns the end of
+  // the shift.
+  bufferTime: "23:45",
+
+  // Earliest and latest allowed start times (24-hour, Philippine time).
+  // null means any time is allowed.
+  breakWindows: Object.freeze({
+    snack: null,
+    meal: null
   })
 });

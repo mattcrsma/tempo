@@ -3,14 +3,24 @@ const $ = id => document.getElementById(id);
 const statusBox = $("status");
 const confirmationDialog = $("confirmationDialog");
 
+const SHIFT = globalThis.TEMPO_SHIFT;
+const MEAL = SHIFT.meal;
+const {
+  DURATIONS,
+  resolveTimes,
+  buildPlan,
+  formatClock,
+  formatRange,
+  formatLength,
+  parseTime,
+  relevantBreaks
+} = globalThis.TempoSchedule;
+
 let busy = false;
 let selectedAction = null;
 let themeChanged = false;
-
-const SHIFT = globalThis.TEMPO_SHIFT;
-const MEAL = SHIFT.meal;
-const { DURATIONS, resolveTimes, scheduledPlan } = globalThis.TempoSchedule;
-
+let scheduledMode = false;
+let scheduleReady = false;
 let scheduleTimes = resolveTimes(null);
 
 const buttonActions = {
@@ -23,7 +33,7 @@ const buttonActions = {
   back2Button: "BACKK"
 };
 
-const fixedActionInfo = {
+const actionInfo = {
   TIME_IN: {
     title: "Time In?",
     text: "Send your Time In.",
@@ -67,25 +77,23 @@ const fixedActionInfo = {
   }
 };
 
-// Scheduled actions use the times saved in Settings.
-function actionInfo(action) {
-  const plan = scheduledPlan(action, scheduleTimes);
-
-  return plan
-    ? {
-      title: `Schedule ${plan.label}?`,
-      text: plan.confirm,
-      icon: plan.icon
-    }
-    : fixedActionInfo[action];
-}
-
-// Snack Break, the meal and Learning Time switch to these actions in
-// "Scheduled" mode.
+// In "Scheduled" mode these buttons become scheduled plans.
 const scheduledVariants = {
   SNACK: "SNACK_SCHED",
   [MEAL.nowAction]: MEAL.scheduledAction,
   LEARNING: "LEARNING_SCHED"
+};
+
+const scheduledKinds = {
+  SNACK_SCHED: "snack",
+  [MEAL.scheduledAction]: "meal",
+  LEARNING_SCHED: "learning"
+};
+
+const kindInfo = {
+  snack: { label: "Snack Break", icon: "☕" },
+  meal: { label: MEAL.label, icon: MEAL.icon },
+  learning: { label: "Learning Time", icon: "📚" }
 };
 
 const nowText = {
@@ -94,19 +102,24 @@ const nowText = {
   learningDescription: "Training, then (learning time)"
 };
 
-const scheduledDescriptionAction = {
-  snackDescription: "SNACK_SCHED",
-  mealDescription: MEAL.scheduledAction,
-  learningDescription: "LEARNING_SCHED"
+const descriptionKinds = {
+  snackDescription: "snack",
+  mealDescription: "meal",
+  learningDescription: "learning"
 };
 
-let scheduledMode = false;
-
 function renderDescriptions() {
-  for (const [id, action] of Object.entries(scheduledDescriptionAction)) {
-    $(id).textContent = scheduledMode
-      ? `Scheduled ${scheduledPlan(action, scheduleTimes).summary}`
-      : nowText[id];
+  for (const [id, kind] of Object.entries(descriptionKinds)) {
+    if (!scheduledMode) {
+      $(id).textContent = nowText[id];
+      continue;
+    }
+
+    const plan = buildPlan(kind, scheduleTimes);
+
+    $(id).textContent = plan.error
+      ? "Check ⚙ Settings → Break schedule"
+      : `Scheduled ${plan.summary}`;
   }
 }
 
@@ -136,7 +149,18 @@ function applyShiftLabels() {
 }
 
 $("modeNow").addEventListener("click", () => setMode(false));
-$("modeScheduled").addEventListener("click", () => setMode(true));
+
+$("modeScheduled").addEventListener("click", () => {
+  if (!scheduleReady) {
+    showStatus(
+      "Scheduled mode is off. Add the SCHEDULE case to your flow (see the flow guide), then tick “My flow has the SCHEDULE case” in ⚙ Settings → Break schedule.",
+      "error"
+    );
+    return;
+  }
+
+  setMode(true);
+});
 
 function withTimeout(promise, milliseconds = 4000) {
   return new Promise((resolve, reject) => {
@@ -225,6 +249,175 @@ $("themeToggle").addEventListener("click", async () => {
   }
 });
 
+/* SCHEDULED PLAN PREVIEW */
+
+// Hidden tick boxes (breaks not near Learning Time) are never included.
+function currentOptions() {
+  return {
+    includeSnack: !$("includeSnack").closest("label").hidden && $("includeSnack").checked,
+    includeMeal: !$("includeMeal").closest("label").hidden && $("includeMeal").checked
+  };
+}
+
+/* PLAN TIMELINE */
+
+function messageKind(text) {
+  if (text === "training" || text === "(learning time)") {
+    return "learning";
+  }
+
+  return text === "back" ? "back" : "break";
+}
+
+// What's happening between two rows, e.g. "Learning · 1 hour".
+function gapText(texts, minutes) {
+  const last = texts[texts.length - 1];
+  const kind = messageKind(last);
+  const label = kind === "learning"
+    ? "Learning"
+    : kind === "back"
+      ? "Working"
+      : last.charAt(0).toUpperCase() + last.slice(1);
+
+  return `${label} · ${formatLength(minutes)}`;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+
+  if (className) {
+    node.className = className;
+  }
+
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+
+  return node;
+}
+
+function buildTimeline(plan) {
+  const nodes = [];
+
+  plan.lines.forEach((line, index) => {
+    const lastKind = messageKind(line.texts[line.texts.length - 1]);
+    const [clock, period] = formatClock(line.minute).split(" ");
+
+    const row = element("div", `tl-row tl-${lastKind}`);
+    row.setAttribute("role", "listitem");
+
+    const time = element("span", "tl-time", clock);
+    time.append(element("small", "", period));
+
+    const chips = element("div", "tl-chips");
+
+    for (const text of line.texts) {
+      chips.append(element("span", `tl-chip tl-${messageKind(text)}`, text));
+    }
+
+    row.append(time, element("span", "tl-dot"), chips);
+    nodes.push(row);
+
+    const next = plan.lines[index + 1];
+
+    if (next) {
+      const gap = element("div", `tl-gap tl-${lastKind}`);
+      gap.setAttribute("aria-hidden", "true");
+      gap.append(element("span", "", gapText(line.texts, next.minute - line.minute)));
+      nodes.push(gap);
+    }
+  });
+
+  // Show where Time In takes over, when the plan stops at buffer time.
+  if (plan.endsAtBuffer !== null && plan.endsAtBuffer !== undefined) {
+    const last = plan.lines[plan.lines.length - 1];
+    const lastKind = messageKind(last.texts[last.texts.length - 1]);
+
+    const gap = element("div", `tl-gap tl-${lastKind}`);
+    gap.setAttribute("aria-hidden", "true");
+    gap.append(element("span", "", gapText(last.texts, plan.endsAtBuffer - last.minute)));
+
+    const [clock, period] = formatClock(plan.endsAtBuffer).split(" ");
+    const row = element("div", "tl-row tl-end");
+    row.setAttribute("role", "listitem");
+
+    const time = element("span", "tl-time", clock);
+    time.append(element("small", "", period));
+
+    const chips = element("div", "tl-chips");
+    chips.append(element("span", "tl-chip tl-end", "buffer · from Time In"));
+
+    row.append(time, element("span", "tl-dot"), chips);
+    nodes.push(gap, row);
+  }
+
+  return nodes;
+}
+
+function renderPlanPreview() {
+  const kind = scheduledKinds[selectedAction];
+  const preview = $("planPreview");
+  const error = $("planError");
+
+  if (!kind) {
+    preview.hidden = true;
+    error.hidden = true;
+    $("confirmButton").disabled = busy;
+    return;
+  }
+
+  const plan = buildPlan(kind, scheduleTimes, currentOptions());
+
+  if (plan.error) {
+    preview.hidden = true;
+    error.hidden = false;
+    error.textContent = plan.error;
+    $("confirmButton").disabled = true;
+    return;
+  }
+
+  preview.replaceChildren(...buildTimeline(plan));
+
+  preview.hidden = false;
+  error.hidden = true;
+  $("confirmButton").disabled = busy;
+}
+
+function preparePlanOptions(action) {
+  const learning = action === "LEARNING_SCHED";
+
+  $("planOptions").hidden = !learning;
+
+  if (!learning) {
+    return;
+  }
+
+  const snackStart = parseTime(scheduleTimes.snack);
+  const mealStart = parseTime(scheduleTimes.meal);
+  const snackEnd = snackStart + DURATIONS.snack;
+  const mealEnd = mealStart + DURATIONS.meal;
+
+  $("includeSnackText").textContent =
+    `Include Snack Break (${formatRange(snackStart, snackEnd)})`;
+  $("includeMealText").textContent =
+    `Include ${MEAL.label} (${formatRange(mealStart, mealEnd)})`;
+
+  // Only offer breaks that fall inside or right next to Learning Time.
+  // They start ticked; untick one to skip it today.
+  const relevant = relevantBreaks(scheduleTimes);
+
+  $("includeSnack").closest("label").hidden = !relevant.snack;
+  $("includeMeal").closest("label").hidden = !relevant.meal;
+  $("includeSnack").checked = relevant.snack;
+  $("includeMeal").checked = relevant.meal;
+  $("planOptions").hidden = !relevant.snack && !relevant.meal;
+
+  return relevant.snack || relevant.meal;
+}
+
+$("includeSnack").addEventListener("change", renderPlanPreview);
+$("includeMeal").addEventListener("change", renderPlanPreview);
+
 /* CONFIRM ACTION */
 
 for (const [id, action] of Object.entries(buttonActions)) {
@@ -238,11 +431,33 @@ for (const [id, action] of Object.entries(buttonActions)) {
         ? scheduledVariants[action]
         : action;
 
-    const info = actionInfo(selectedAction);
+    const kind = scheduledKinds[selectedAction];
 
-    $("modalTitle").textContent = info.title;
-    $("modalText").textContent = info.text;
-    $("modalIcon").textContent = info.icon;
+    if (kind) {
+      const learningStart = parseTime(scheduleTimes.learning);
+
+      // Title and icon come from the button, so they stay right even when
+      // the saved times have a problem.
+      $("modalTitle").textContent = `Schedule ${kindInfo[kind].label}?`;
+      $("modalIcon").textContent = kindInfo[kind].icon;
+      $("modalText").textContent = kind === "learning"
+        ? `Starts ${formatClock(learningStart)}.`
+        : "These messages will be posted:";
+    } else {
+      const info = actionInfo[selectedAction];
+
+      $("modalTitle").textContent = info.title;
+      $("modalText").textContent = info.text;
+      $("modalIcon").textContent = info.icon;
+    }
+
+    const hasBreakChoice = preparePlanOptions(selectedAction);
+
+    if (hasBreakChoice) {
+      $("modalText").textContent += " Untick a break to skip it today:";
+    }
+
+    renderPlanPreview();
 
     confirmationDialog.showModal();
     $("cancelButton").focus();
@@ -266,6 +481,7 @@ $("confirmButton").addEventListener("click", async () => {
   }
 
   const action = selectedAction;
+  const options = currentOptions();
   selectedAction = null;
 
   confirmationDialog.close();
@@ -277,7 +493,8 @@ $("confirmButton").addEventListener("click", async () => {
     const result = await withTimeout(
       chrome.runtime.sendMessage({
         type: "sendAction",
-        action
+        action,
+        options
       }),
       35000
     );
@@ -312,6 +529,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.scheduleTimes) {
     scheduleTimes = resolveTimes(changes.scheduleTimes.newValue);
     renderDescriptions();
+  }
+
+  if (changes.scheduleReady) {
+    scheduleReady = changes.scheduleReady.newValue === true;
+
+    if (!scheduleReady && scheduledMode) {
+      setMode(false);
+    }
   }
 
   if (changes.flowUrl && !busy) {
@@ -351,11 +576,13 @@ async function initialize() {
         "tempoTheme",
         "flowUrl",
         "lastResult",
-        "scheduleTimes"
+        "scheduleTimes",
+        "scheduleReady"
       ])
     );
 
     scheduleTimes = resolveTimes(data.scheduleTimes);
+    scheduleReady = data.scheduleReady === true;
     renderDescriptions();
 
     if (data.tempoTheme && !themeChanged) {

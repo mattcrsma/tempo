@@ -1,338 +1,751 @@
-# Tempo Mid: build your Power Automate flow
+# Tempo Mid: set up your Power Automate flow
 
-This guide walks you through building the Power Automate flow that **Tempo Mid** talks to. When you click a button in Tempo, this flow posts the matching message (`in`, `snack break`, `back`, and so on) to Teams for you.
+This guide shows you, click by click, how to build the Power Automate flow that **Tempo Mid** uses. When you click a button in Tempo, this flow posts the matching message (`in`, `snack break`, `back` and so on) to Teams for you.
 
 **Time needed:** about 45 minutes. Most of it is adding Teams messages.
 
 **Using morning shift?** Follow [flow-setup-morning.md](flow-setup-morning.md) instead.
 
-## What the finished flow does
+> **Copy and paste:** every grey box is ready to copy. On GitHub, hover over a box and click the copy icon at its top right, then paste it into Power Automate with **Ctrl+V**. Everything in **bold** is a button, field or option name exactly as Power Automate shows it.
+
+## What you'll build
 
 | Tempo button | What gets posted |
 | --- | --- |
-| Time In | `buffer` at 3:00 PM, `in` at 3:15 PM, `buffer` at 11:45 PM, `out` at 12:00 AM, then your byebye message |
+| Time In | `buffer` at 3:00 PM and `in` at 3:15 PM (only if clicked before 3:00 PM), `buffer` at 11:45 PM, `out` at 12:00 AM, then your byebye message |
 | Snack Break | `snack break`, then `back` 30 minutes later |
 | Dinner | `dinner`, then `back` 1 hour later |
 | Learning Time | `training`, then `(learning time)` |
-| Snack Break / Dinner / Learning Time in **Scheduled** mode | The same messages, at the times you set in Tempo's Settings |
+| Snack Break / Dinner / Learning Time in **Scheduled** mode | The same messages, at the times set in Tempo's Settings |
 | Snack Break (RTO) / Dinner (RTO) | `snack break` or `dinner` only, no automatic `back` |
 | Back | `back` |
+
+When you finish, your flow will look like this:
+
+```text
+When an HTTP request is received
+└── Switch   (On: triggerBody()?['action'])
+    ├── Snack Break                Equals SNACK
+    ├── Dinner                     Equals DINNER
+    ├── Learning Time              Equals LEARNING
+    ├── Snack Break RTO            Equals SNACKK
+    ├── Dinner RTO                 Equals DINNERR
+    ├── Back                       Equals BACKK
+    ├── Scheduled                  Equals SCHEDULE
+    └── Default                    Time In
+```
 
 ## Before you start
 
 You need:
 
-- **Tempo Mid** installed in Chrome (see the main [README](../README.md#1-install-tempo)).
+- **Tempo Mid** installed in Chrome or Edge (see [Install Tempo](../README.md#1-install-tempo) in the README).
 - A Microsoft work account that can use Power Automate and Teams.
-- A Power Automate license that includes the **HTTP request** trigger. If you can't find the trigger in step 1, ask your administrator.
+- A Power Automate license that includes the **When an HTTP request is received** trigger. If you can't find it in Part 2, ask your administrator.
 - The Teams group chats you post in:
   - **Attendance chat:** where `in`, `out`, `buffer`, breaks and `back` go.
   - **Team chat:** where `byebye` goes.
 
-  If you post everything in one chat, choose that chat everywhere this guide says "Team chat".
+  If you post everything in one chat, pick that chat wherever this guide says **Team chat**.
 
-## How to do common things in the designer
+Tip: give your group chats names in Teams first. Unnamed chats only show a list of people in Power Automate, which makes them hard to pick.
 
-Come back to this section whenever a step says "add a Teams message", "enter an expression" and so on.
+## Part 1: Designer basics
 
-### Add a step
+Read this once. Every later step uses these moves.
 
-Click the **+** below a step (or inside a branch), choose **Add an action**, search for the action name, and select it.
+### 1.1 Use the new designer
 
-### Add a Teams message
+This guide uses Power Automate's new designer (the default). If you see a **New designer** toggle at the top right of the editing screen, switch it on.
 
-1. Add the action **Post message in a chat or channel** (Microsoft Teams).
-2. Fill in:
+### 1.2 Add an action
 
-   | Field | Value |
-   | --- | --- |
-   | Post as | **User** |
-   | Post in | **Group chat** |
-   | Group chat | Your **Attendance chat**, unless the step says Team chat |
-   | Message | The text the step gives, for example `snack break` |
+1. Find where the new step goes:
+   - **Below a step:** hover over the arrow under that step. A **+** appears.
+   - **Inside a Switch case or a True/False box:** use the **+** inside that box.
+2. Click **+** → **Add an action**.
+3. In the **Search for an action or connector** box, paste the name this guide gives you.
+4. Click the matching action in the results. Its settings panel opens on the left.
 
-3. The first time, sign in to Teams when asked.
-
-**Shortcut:** to make another Teams message, click **⋯** on an existing one → **Copy to my clipboard**. Then click **+** where you want it → **Paste an action**. The chat stays selected, so you only change the Message.
-
-### Enter an expression
+### 1.3 Enter an expression
 
 Some fields need an expression (a small formula) instead of plain text.
 
-1. Click in the field.
-2. Click the **fx** button that appears next to it (or type `/` and choose **Insert expression**).
-3. Paste the expression exactly as shown in this guide.
-4. Click **Add**.
+1. Click in the field. Two small buttons appear next to it: a lightning bolt and **fx**.
+2. Click **fx**.
+3. Paste the expression into the box at the top.
+4. Click **Add**. If you're changing an expression that's already there, the button says **Update** instead.
 
-Don't type expressions straight into the field, and don't add an `@` in front.
+The field now shows a coloured tag in place of the text. To change it later, click the tag, select everything in the box, paste the new expression and click **Update**. Don't paste expressions straight into the field, and don't add an `@` in front.
 
-### Add a delay
+### 1.4 Add a Teams message
 
-- **Delay:** waits a fixed amount of time. Search **Delay** (Schedule). Set **Count** and **Unit**.
-- **Delay until:** waits until a time. Search **Delay until** (Schedule). Set **Timestamp**, usually with an expression.
+Most steps in this guide post a Teams message. Every one is set up the same way:
 
-### Rename a step
+1. **Add an action**, search:
 
-Click the step, then click its name at the top of the panel and type the new name. Only one step in this guide needs a specific name: **ByeMsg** in step 5.
+   ```text
+   Post message in a chat or channel
+   ```
 
-## Step 1: Create the flow and its trigger
+   Pick the one with the Microsoft Teams icon.
+2. The first time, sign in to Teams if Power Automate asks.
+3. Fill in:
+
+   | Field | Choose or type |
+   | --- | --- |
+   | **Post as** | **User** |
+   | **Post in** | **Group chat** |
+   | **Group chat** | Your **Attendance chat**, unless the step says **Team chat** |
+   | **Message** | The text the step gives you |
+
+Pick **User** for **Post as** so the message appears under your name, not as "Flow bot".
+
+### 1.5 Copy a Teams message (saves time)
+
+Once you've made one Teams message, copy it instead of filling in every field again:
+
+1. Click **⋯** on the Teams step → **Copy action**.
+2. Click the **+** where you want the copy → **Paste an action**.
+3. Change only **Message** (and **Group chat**, if the step says Team chat).
+
+### 1.6 Rename a step
+
+Click the step to open its panel. Click the step's name at the top of the panel, select all of it, and type the new name. Only **ByeMsg** in Part 5 *must* have an exact name. Renaming other steps is optional, but it makes Run history easier to read.
+
+## Part 2: Create the flow and its trigger
 
 1. Go to [make.powerautomate.com](https://make.powerautomate.com/).
-2. Click **Create** → **Instant cloud flow**.
-3. Name it `Tempo Mid`.
-4. Choose the trigger **When an HTTP request is received** and click **Create**.
-   If it isn't in the list, click **Skip**, then search for it in the designer.
-5. Click the trigger to open it and set:
-   - **Who can trigger the flow?** → **Anyone**
-   - **Request Body JSON Schema** → paste this:
+2. In the left menu, click **Create** → **Instant cloud flow**.
+3. In **Flow name**, paste:
 
-```json
-{
-  "type": "object",
-  "properties": {
-    "action": { "type": "string" },
-    "byebyeMessage": { "type": "string" },
-    "startAt": { "type": "string" },
-    "mealAt": { "type": "string" },
-    "backAt": { "type": "string" }
-  },
-  "required": ["action"]
-}
-```
+   ```text
+   Tempo Mid
+   ```
 
-Tempo uses a private link with a signature to start the flow. It doesn't sign in with your Microsoft account, which is why the trigger is set to **Anyone**. If your organization doesn't allow **Anyone**, Tempo can't be used with your flow.
+4. In **Choose how to trigger this flow**, search:
 
-## Step 2: Add the Switch
+   ```text
+   When an HTTP request is received
+   ```
 
-The Switch reads which button you clicked and runs the matching branch.
+   Select it and click **Create**. If it doesn't show, click **Skip**, then click **Add a trigger** in the designer and search for it there.
+5. Click the **When an HTTP request is received** box to open its panel. Power Automate may show this box as **manual** instead. It's the same step.
+6. Set **Who can trigger the flow?** to **Anyone**.
+7. Click in **Request Body JSON Schema** and paste:
 
-1. Under the trigger, add the action **Switch** (Control).
-2. In **On**, enter this expression:
+   ```json
+   {
+     "type": "object",
+     "properties": {
+       "action": { "type": "string" },
+       "byebyeMessage": { "type": "string" },
+       "label": { "type": "string" },
+       "startSec": { "type": "integer" },
+       "messages": {
+         "type": "array",
+         "items": {
+           "type": "object",
+           "properties": {
+             "sec": { "type": "integer" },
+             "text": { "type": "string" }
+           }
+         }
+       }
+     },
+     "required": ["action"]
+   }
+   ```
+
+Tempo starts the flow with a private link instead of signing in with your Microsoft account, which is why the trigger is set to **Anyone**. If your organization doesn't allow **Anyone**, Tempo can't start your flow.
+
+The **HTTP URL** field says it will appear after saving. You'll copy it in Part 6.
+
+## Part 3: Add the Switch and its seven cases
+
+The Switch reads which Tempo button you clicked and runs the matching case.
+
+1. Hover under the trigger and click **+** → **Add an action**. Search:
+
+   ```text
+   Switch
+   ```
+
+   Pick **Switch** (Control).
+2. Click in **On** → **fx**, paste this, then click **Add**:
 
    ```text
    triggerBody()?['action']
    ```
 
-3. Add nine cases. Click **+ Add case** for each one and type the value in **Equals**:
+3. The Switch starts with one **Case** box and a **Default** box. To add more cases, click the **+** to the right of the last **Case** box. Add cases until you have **seven**.
+4. Click each Case box in turn. Rename it ([how to rename](#16-rename-a-step)) and paste its value into **Equals**:
 
-   | Case | Equals |
-   | --- | --- |
-   | 1 | `SNACK` |
-   | 2 | `DINNER` |
-   | 3 | `SNACK_SCHED` |
-   | 4 | `DINNER_SCHED` |
-   | 5 | `LEARNING` |
-   | 6 | `LEARNING_SCHED` |
-   | 7 | `SNACKK` |
-   | 8 | `DINNERR` |
-   | 9 | `BACKK` |
-
-   Type them exactly, in capitals. Note the double R in `DINNERR`. Rename each case to something readable if you like, for example "Snack Break".
-
-4. Leave the **Default** branch for now. It becomes Time In in step 5.
-
-**Build every case.** If one is missing, its button runs Time In by mistake.
-
-## Step 3: Fill in the simple cases
-
-Add these steps **inside** each case, in order.
-
-### SNACK
-
-1. Teams message: `snack break`
-2. **Delay**: Count `30`, Unit **Minute**
-3. Teams message: `back`
-
-### DINNER
-
-1. Teams message: `dinner`
-2. **Delay**: Count `60`, Unit **Minute**
-3. Teams message: `back`
-
-### LEARNING
-
-1. Teams message: `training`
-2. **Delay**: Count `3`, Unit **Second**
-3. Teams message: `(learning time)`
-
-### SNACKK
-
-1. Teams message: `snack break`
-
-### DINNERR
-
-1. Teams message: `dinner`
-
-### BACKK
-
-1. Teams message: `back`
-
-## Step 4: Fill in the scheduled cases
-
-Scheduled mode uses the times you set in **Tempo → ⚙ Settings → Break schedule**. Tempo sends those times with each request, and these steps wait for them. You won't need to edit the flow when you change a time.
-
-Each scheduled case starts with the same **Condition**. It checks that the request arrived before the start time.
-
-**To set up the Condition:**
-
-1. Add the action **Condition** (Control).
-2. Left box, as an expression:
-
-   ```text
-   ticks(utcNow())
-   ```
-
-3. Middle: **is less than**
-4. Right box, as an expression:
-
-   ```text
-   ticks(triggerBody()?['startAt'])
-   ```
-
-The Condition has two branches: **True** and **False**.
-
-### SNACK_SCHED
-
-Add the Condition above, then:
-
-**True** branch:
-
-1. **Delay until**, Timestamp as an expression:
-
-   ```text
-   triggerBody()?['startAt']
-   ```
-
-2. Teams message: `snack break`
-3. **Delay until**, Timestamp as an expression:
-
-   ```text
-   triggerBody()?['backAt']
-   ```
-
-4. Teams message: `back`
-
-**False** branch:
-
-1. **Terminate** (Control): Status **Failed**, Code `TooLate`, Message `Scheduled snack break was sent after its start time.`
-
-### DINNER_SCHED
-
-The same as SNACK_SCHED, except the first Teams message is `dinner`, and the Terminate message is `Scheduled dinner was sent after its start time.`
-
-### LEARNING_SCHED
-
-Add the Condition above, then:
-
-**True** branch, in this order:
-
-1. **Delay until**, Timestamp: `triggerBody()?['startAt']`
-2. Teams message: `training`
-3. **Delay**: Count `3`, Unit **Second**
-4. Teams message: `(learning time)`
-5. **Delay until**, Timestamp: `triggerBody()?['mealAt']`
-6. Teams message: `dinner`
-7. **Delay until**, Timestamp: `triggerBody()?['backAt']`
-8. Teams message: `back`
-9. **Delay**: Count `2`, Unit **Second**
-10. Teams message: `training`
-11. **Delay**: Count `3`, Unit **Second**
-12. Teams message: `(learning time)`
-
-Enter every Timestamp as an expression.
-
-**False** branch:
-
-1. **Terminate**: Status **Failed**, Code `TooLate`, Message `Scheduled learning time was sent after its start time.`
-
-## Step 5: Build Time In (the Default branch)
-
-Time In runs the whole shift's schedule. Click Time In before 3:00 PM. Add these steps inside **Default**, in this order:
-
-| # | Step | Details |
-| --- | --- | --- |
-| 1 | **Condition** | See below. Checks whether it is before 3:00 PM. |
-| 2 | Teams message | `buffer` (below the Condition, not inside it) |
-| 3 | **Delay** | Count `15`, Unit **Minute** |
-| 4 | Teams message | `in` |
-| 5 | **Delay until** | Wait until 11:45 PM. See below. |
-| 6 | Teams message | `buffer` |
-| 7 | **Delay** | Count `15`, Unit **Minute** |
-| 8 | Teams message | `out` |
-| 9 | **Delay** | Count as an expression: `rand(10,25)`. Unit **Second**. |
-| 10 | **Compose**, renamed **ByeMsg** | See below. Picks your byebye text. |
-| 11 | Teams message (**Team chat**) | See below. Posts the byebye text. |
-
-If your team posts a greeting when the shift starts, add that Teams message (Team chat) before step 1.
-
-**Step 1, the Condition:**
-
-- Left box, as an expression:
-
-  ```text
-  formatDateTime(convertTimeZone(utcNow(),'UTC','Singapore Standard Time'),'HH:mm')
-  ```
-
-- Middle: **is less than**
-- Right box, plain text: `15:00`
-- **True** branch: add **Delay until** with this Timestamp expression:
-
-  ```text
-  convertTimeZone(concat(formatDateTime(convertTimeZone(utcNow(),'UTC','Singapore Standard Time'),'yyyy-MM-dd'),'T15:00:00'),'Singapore Standard Time','UTC')
-  ```
-
-- **False** branch: leave it empty.
-
-Step 2 (`buffer`) goes **below** the whole Condition, so it posts at 3:00 PM if you clicked early, or straight away if you clicked after 3:00. Hover over the line below the Condition box and click **+** there, not inside True or False.
-
-**Step 5, Delay until 11:45 PM.** Timestamp expression:
+**Case 1**, name:
 
 ```text
-convertTimeZone(concat(formatDateTime(convertTimeZone(utcNow(),'UTC','Singapore Standard Time'),'yyyy-MM-dd'),'T23:45:00'),'Singapore Standard Time','UTC')
+Snack Break
 ```
 
-This step reads today's date when it starts, right after `in`, so it waits until 11:45 PM the same day. `out` then posts 15 minutes later, at 12:00 AM.
+Equals:
 
-**Step 10, ByeMsg:**
+```text
+SNACK
+```
 
-1. Add **Compose** (Data Operation).
-2. Rename the step to `ByeMsg`.
-3. In **Inputs**, enter this expression:
+**Case 2**, name:
+
+```text
+Dinner
+```
+
+Equals:
+
+```text
+DINNER
+```
+
+**Case 3**, name:
+
+```text
+Learning Time
+```
+
+Equals:
+
+```text
+LEARNING
+```
+
+**Case 4**, name:
+
+```text
+Snack Break RTO
+```
+
+Equals:
+
+```text
+SNACKK
+```
+
+**Case 5**, name:
+
+```text
+Dinner RTO
+```
+
+Equals:
+
+```text
+DINNERR
+```
+
+**Case 6**, name:
+
+```text
+Back
+```
+
+Equals:
+
+```text
+BACKK
+```
+
+**Case 7**, name:
+
+```text
+Scheduled
+```
+
+Equals:
+
+```text
+SCHEDULE
+```
+
+Equals values must match exactly, in capitals. A missing or misspelled case makes that button run Time In by mistake.
+
+5. Leave **Default** empty for now. It becomes Time In in Part 5.
+
+## Part 4: Fill in the cases
+
+For each case, click the **+** inside the case box to add its first step. Add later steps with the **+** under the step before.
+
+### Snack Break (SNACK)
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   snack break
+   ```
+
+2. **Add an action**, search:
+
+   ```text
+   Delay
+   ```
+
+   Pick **Delay** (not *Delay until*). Set **Count:** `30` and **Unit:** **Minute**.
+
+3. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   back
+   ```
+
+### Dinner (DINNER)
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   dinner
+   ```
+
+2. **Add an action**, search:
+
+   ```text
+   Delay
+   ```
+
+   Pick **Delay** (not *Delay until*). Set **Count:** `60` and **Unit:** **Minute**.
+
+3. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   back
+   ```
+
+### Learning Time (LEARNING)
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   training
+   ```
+
+2. **Add an action**, search:
+
+   ```text
+   Delay
+   ```
+
+   Pick **Delay** (not *Delay until*). Set **Count:** `5` and **Unit:** **Second**.
+
+   Power Automate doesn't allow a **Delay** shorter than 5 seconds, so don't use 3.
+
+3. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   (learning time)
+   ```
+
+### Snack Break RTO (SNACKK)
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   snack break
+   ```
+
+### Dinner RTO (DINNERR)
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   dinner
+   ```
+
+### Back (BACKK)
+
+1. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   back
+   ```
+
+### Scheduled (SCHEDULE)
+
+This one case handles every **Scheduled** button: Snack Break, Dinner and Learning Time. Tempo works out the whole plan from your Settings (including which breaks you ticked) and sends a list of messages with their times. This case waits for each time and posts each message.
+
+It uses Power Automate's clock and today's date, never your laptop's, so a wrong computer time can't affect it.
+
+1. Inside the case, **add an action**, search:
+
+   ```text
+   Compose
+   ```
+
+   Pick **Compose** (Data Operation). **Rename it first** ([how to rename](#16-rename-a-step)) to exactly:
+
+   ```text
+   PHMidnight
+   ```
+
+   Then click **Inputs** → **fx**, paste this, then click **Add**:
+
+   ```text
+   convertTimeZone(startOfDay(convertTimeZone(utcNow(),'UTC','Singapore Standard Time')),'Singapore Standard Time','UTC')
+   ```
+
+   This works out midnight today, Philippine time. Every message time is counted from it.
+
+2. **Add an action**, search:
+
+   ```text
+   Condition
+   ```
+
+   Pick **Condition** (Control), then set it up:
+
+   - Click the left **Choose a value** → **fx**, paste this expression, then click **Add**:
+
+     ```text
+     ticks(utcNow())
+     ```
+
+   - Click the middle box (it says **is equal to**) and choose **is less than**.
+   - Click the right **Choose a value** → **fx**, paste this expression, then click **Add**:
+
+     ```text
+     ticks(addSeconds(outputs('PHMidnight'),triggerBody()?['startSec']))
+     ```
+
+   This checks that the first message's time hasn't passed yet. The Condition now has a **True** box and a **False** box.
+
+**Inside True**, add:
+
+1. **Add an action**, search:
+
+   ```text
+   Apply to each
+   ```
+
+   Pick **Apply to each** (Control). Some versions call it **For each**. Click **Select An Output From Previous Steps** → **fx**, paste this, then click **Add**:
+
+   ```text
+   triggerBody()?['messages']
+   ```
+
+   Then make it post one message at a time, in order:
+
+   1. With **Apply to each** selected, open its **Settings** tab.
+   2. Turn **Concurrency control** **On**.
+   3. Set **Degree of parallelism** to `1`.
+
+   When Concurrency control is off, Power Automate runs up to 20 messages at once, and two messages a few seconds apart could post in the wrong order.
+
+**Inside the Apply to each box**, add:
+
+1. **Add an action**, search:
+
+   ```text
+   Delay until
+   ```
+
+   Click **Timestamp** → **fx**, paste this expression, then click **Add**:
+
+   ```text
+   addSeconds(outputs('PHMidnight'),item()?['sec'])
+   ```
+
+2. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat**. For **Message**, don't type text. Click **Message** → **fx**, paste this, then click **Add**:
+
+   ```text
+   item()?['text']
+   ```
+
+   This posts whatever Tempo sent: `snack break`, `dinner`, `training`, `(learning time)` or `back`.
+
+**Inside False**, add:
+
+1. **Add an action**, search:
+
+   ```text
+   Terminate
+   ```
+
+   Set **Status:** **Cancelled**. This stops the run quietly when the start time has already passed. Tempo tells you "Too late" in the popup.
+
+## Part 5: Build Time In (the Default box)
+
+Time In runs the whole shift's schedule. Click the **+** inside the **Default** box to add the first step.
+
+Time In only posts the first `buffer` and `in` if you click it **before 3:00 PM**. If you click later, it skips them and only posts the end-of-shift messages (`buffer`, `out`, byebye).
+
+1. Inside **Default**, **add an action**, search:
+
+   ```text
+   Condition
+   ```
+
+   Pick **Condition** (Control), then set it up:
+
+   - Click the left **Choose a value** → **fx**, paste this expression, then click **Add**:
+
+     ```text
+     formatDateTime(convertTimeZone(utcNow(),'UTC','Singapore Standard Time'),'HH:mm')
+     ```
+
+   - Click the middle box (it says **is equal to**) and choose **is less than**.
+   - Click the right **Choose a value** and type:
+
+     ```text
+     15:00
+     ```
+
+   The Condition now has a **True** box and a **False** box. **True** runs when you click Time In before 3:00 PM.
+
+**Inside True**, add these four steps:
+
+1. **Add an action**, search:
+
+   ```text
+   Delay until
+   ```
+
+   Click **Timestamp** → **fx**, paste this expression, then click **Add**:
+
+   ```text
+   convertTimeZone(concat(formatDateTime(convertTimeZone(utcNow(),'UTC','Singapore Standard Time'),'yyyy-MM-dd'),'T15:00:00'),'Singapore Standard Time','UTC')
+   ```
+
+2. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   buffer
+   ```
+
+3. **Add an action**, search:
+
+   ```text
+   Delay
+   ```
+
+   Pick **Delay** (not *Delay until*). Set **Count:** `15` and **Unit:** **Minute**.
+
+4. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   in
+   ```
+
+**Inside False**, add nothing. Leave it empty.
+
+**Below the Condition**, add the rest. These run every time, whenever you click Time In. Hover over the arrow under the Condition box, where True and False join again, and click that **+**. Don't add these inside True or False.
+
+1. **Add an action**, search:
+
+   ```text
+   Delay until
+   ```
+
+   Click **Timestamp** → **fx**, paste this expression, then click **Add**:
+
+   ```text
+   convertTimeZone(concat(formatDateTime(convertTimeZone(utcNow(),'UTC','Singapore Standard Time'),'yyyy-MM-dd'),'T23:45:00'),'Singapore Standard Time','UTC')
+   ```
+
+   This waits until 11:45 PM on the day you clicked Time In.
+
+2. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   buffer
+   ```
+
+3. **Add an action**, search:
+
+   ```text
+   Delay
+   ```
+
+   Pick **Delay** (not *Delay until*). Set **Count:** `15` and **Unit:** **Minute**.
+
+4. **Add an action**, search:
+
+   ```text
+   Post message in a chat or channel
+   ```
+
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Attendance chat** and **Message:**
+
+   ```text
+   out
+   ```
+
+   `out` posts at 12:00 AM, 15 minutes after the second `buffer`.
+
+5. **Add an action**, search:
+
+   ```text
+   Delay
+   ```
+
+   Pick **Delay**. Click **Count** → **fx**, paste this, then click **Add**:
+
+   ```text
+   rand(10,25)
+   ```
+
+   Set **Unit:** **Second**. This waits a random 10–24 seconds so byebye doesn't look automatic.
+
+6. **Add an action**, search:
+
+   ```text
+   Compose
+   ```
+
+   Pick **Compose** (Data Operation). **Rename it first** ([how to rename](#16-rename-a-step)) to exactly:
+
+   ```text
+   ByeMsg
+   ```
+
+   Then click **Inputs** → **fx**, paste this, then click **Add**:
 
    ```text
    if(empty(triggerBody()?['byebyeMessage']),'byebye',triggerBody()?['byebyeMessage'])
    ```
 
-This uses a byebye message you saved in Tempo's Settings, or `byebye` if you haven't saved any. Don't type `ByeMsg` into Inputs. That would post the word "ByeMsg".
+   This picks a byebye message you saved in Tempo, or `byebye` if you haven't saved any. **Don't type `ByeMsg` into Inputs.** That would post the word "ByeMsg".
 
-**Step 11, byebye:** add a Teams message to your **Team chat**. In **Message**, don't type text. Type `/` (or click the lightning icon) and choose **Outputs** under **ByeMsg**.
+7. **Add an action**, search:
 
-## Step 6: Save and connect Tempo
+   ```text
+   Post message in a chat or channel
+   ```
 
-1. Click **Save** at the top. Make sure the flow is **On**.
-2. Open the trigger (**When an HTTP request is received**) and copy the **HTTP URL**. It only appears after saving.
-3. In Chrome, click **Tempo Mid** → **⚙** → paste the URL → **Save changes**.
-4. Optional: in the same Settings tab, check **Break schedule** and add byebye messages under **Time In messages**.
+   Fill it in like the [standard Teams message](#14-add-a-teams-message), with **Group chat:** **Team chat**. For **Message**, don't type text. Click **Message** → **fx**, paste this, then click **Add**:
 
-Keep the HTTP URL private. Anyone with it can start your flow. If it leaks, delete the trigger, add it again, and paste the new URL into Tempo.
+   ```text
+   outputs('ByeMsg')
+   ```
 
-## Step 7: Test it
+   Picking **Outputs** under **ByeMsg** from the lightning-bolt list instead does the same thing.
+
+   If Power Automate says it can't find `ByeMsg`, the Compose step isn't named exactly `ByeMsg`. Rename it and try again. Never put `outputs('ByeMsg')` in the ByeMsg step itself. It would point at itself and fail.
+
+## Part 6: Save and connect Tempo
+
+1. Click **Save** at the top right. Wait for "Your flow is ready to go".
+2. Click the **When an HTTP request is received** box (it may show as **manual**). Copy the **HTTP URL** with the copy button next to it.
+3. In your browser (Chrome or Edge), click the **Tempo Mid** icon → **⚙** (Settings).
+4. Paste the URL into **Power Automate HTTP URL** and click **Save changes**.
+5. Under **Break schedule**, tick **My flow has the SCHEDULE case**, check the times, and click **Save schedule**. Scheduled mode stays off until you do this.
+6. Optional, in the same Settings tab:
+   - **Time In messages:** add your byebye messages and click **Save messages**.
+
+Keep the HTTP URL private. Anyone who has it can start your flow. If it leaks, delete the trigger, add it again, and paste the new URL into Tempo.
+
+## Part 7: Test it
 
 Use a test chat the first time if you can.
 
 1. In Tempo, click **Back** → **Confirm**. `back` should appear in your Attendance chat within a few seconds.
-2. In Power Automate, open the flow → **Run history** → the latest run. Green ticks mean each step worked.
-3. Test Scheduled mode: in Settings, set Snack Break 2–3 minutes ahead and save. Switch Tempo to **Scheduled**, click **Snack Break**, and confirm. `snack break` should post at that time and `back` 30 minutes later. Cancel the run from Run history if you don't want to wait.
+2. In Power Automate, open **My flows** → **Tempo Mid**. Under **28-day run history**, click the latest run. Green ticks mean each step worked. A red step shows what went wrong.
+3. Test Scheduled mode:
+   1. In Tempo's Settings, set **Snack Break** 2–3 minutes from now and click **Save schedule**.
+   2. In the Tempo popup, switch to **Scheduled**, click **Snack Break**, then **Confirm**.
+   3. `snack break` should post at that time, and `back` 30 minutes later. To stop early, open the run and click **Cancel**.
+   4. Open the run in run history. The **Apply to each** box shows each message, and the **Delay until** inside it shows the time it waited for.
 
-**Careful:** Time In runs the whole shift, through to byebye just after midnight. Only test it on a real workday, or cancel the run afterwards.
+**Careful:** Time In runs the whole shift, through to byebye at just after midnight. Only test it on a real workday, or cancel the run afterwards.
 
 ## If something goes wrong
 
 | Problem | Fix |
 | --- | --- |
-| A button ran Time In instead | That case is missing or misspelled in the Switch. Check the Equals values in step 2, for example `DINNERR` with two Rs. |
-| Byebye posts "ByeMsg" | The ByeMsg Compose has the text `ByeMsg` in Inputs. Replace it with the expression in step 5. |
-| Nothing posts when Time In is clicked after 3:00 PM | `buffer` is inside the Condition's True branch. Move it below the Condition. |
-| Scheduled break posts at the wrong time | The scheduled case has a fixed time. Check that every Delay until uses `startAt`, `mealAt` or `backAt`. |
-| Tempo says "Too late to schedule…" | The start time in Settings has already passed today. Use **Now**, or pick a later time. |
-| HTTP 401 or 403 in Tempo | Copy the HTTP URL from the trigger again and save it in Tempo. |
+| A button ran Time In instead | That case is missing, or its **Equals** is misspelled. Check Part 3. |
+| Time In didn't post the start-of-shift messages | Expected if you clicked Time In after 3:00 PM, so the first `buffer` and `in` are skipped. Post them yourself in Teams. The end-of-shift messages still run. |
+| Byebye posts "ByeMsg" | The ByeMsg step has the text `ByeMsg` in **Inputs**. Replace it with the expression from Part 5. |
+| "Can't find ByeMsg" when saving | The Compose step isn't named exactly `ByeMsg`. Rename it. |
+| A message posted as "Flow bot" | That Teams step has **Post as** set to **Flow bot**. Change it to **User**. |
+| A message went to the wrong chat | Check **Group chat** on that Teams step. Copied steps keep the chat they were copied from. |
+| Scheduled mode won't switch on | In Tempo's Settings, tick **My flow has the SCHEDULE case** and click **Save schedule**. |
+| A Scheduled button ran Time In | The **SCHEDULE** case is missing or misspelled. Check Part 3. |
+| "Can't find PHMidnight" when saving | The Compose step in the SCHEDULE case isn't named exactly `PHMidnight`. Rename it. |
+| Scheduled messages post at the wrong time | Check the **Delay until** inside **Apply to each** uses `addSeconds(outputs('PHMidnight'),item()?['sec'])`. |
+| "'Wait' action 'interval' value … is not supported" | A **Delay** is shorter than 5 seconds. Set it to at least 5. |
+| Scheduled messages post out of order | In **Apply to each** → **Settings**, turn **Concurrency control** on and set **Degree of parallelism** to `1`. |
+| Tempo says "Too late to schedule…" | The start time has already passed by Power Automate's clock. Use **Now**, or pick a later time. |
+| HTTP 401 or 403 in Tempo | Copy the **HTTP URL** from the trigger again and save it in Tempo. |

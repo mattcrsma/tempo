@@ -3,12 +3,17 @@ importScripts("shift.js", "schedule.js");
 const SHIFT = globalThis.TEMPO_SHIFT;
 const {
   resolveTimes,
-  validateTimes,
-  scheduledPlan,
-  todayAt,
-  toFlowTimestamp,
-  formatClock
+  buildPlan,
+  formatClock,
+  phSecondsFromHttpDate
 } = globalThis.TempoSchedule;
+
+// Popup actions that become one "SCHEDULE" request with timed messages.
+const scheduledKinds = {
+  SNACK_SCHED: "snack",
+  [SHIFT.meal.scheduledAction]: "meal",
+  LEARNING_SCHED: "learning"
+};
 
 const allowedActions = new Set([
   "TIME_IN",
@@ -79,6 +84,33 @@ function withTimeout(promise, milliseconds = 4000) {
   });
 }
 
+// Power Automate explains a rejected request in its reply, for example
+// "did not match its schema definition". Show that reason, shortened.
+async function readErrorDetail(response) {
+  try {
+    const text = (await response.text()).slice(0, 2000);
+    let code = "";
+    let message = "";
+
+    try {
+      const error = JSON.parse(text)?.error;
+
+      code = typeof error?.code === "string" ? error.code : "";
+      message = typeof error?.message === "string" ? error.message : "";
+    } catch {
+      // Not JSON. Fall back to the raw text.
+    }
+
+    return ([code, message].filter(Boolean).join(": ") || text)
+      .replace(/sig=[^&\s"']+/gi, "sig=…")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 220);
+  } catch {
+    return "";
+  }
+}
+
 function validateFlowUrl(value) {
   if (typeof value !== "string") {
     throw new Error("Invalid saved URL.");
@@ -118,7 +150,7 @@ function validateFlowUrl(value) {
   return raw;
 }
 
-async function sendAction(action) {
+async function sendAction(action, options) {
   if (!allowedActions.has(action)) {
     return {
       type: "error",
@@ -142,7 +174,8 @@ async function sendAction(action) {
       chrome.storage.local.get([
         "flowUrl",
         "byebyeMessages",
-        "scheduleTimes"
+        "scheduleTimes",
+        "scheduleReady"
       ])
     );
 
@@ -164,32 +197,35 @@ async function sendAction(action) {
       };
     }
 
-    const payload = { action };
+    let payload = { action };
     let plan = null;
+    const kind = scheduledKinds[action];
 
-    if (!result) {
-      const times = resolveTimes(data.scheduleTimes);
-      plan = scheduledPlan(action, times);
+    if (!result && kind) {
+      if (data.scheduleReady !== true) {
+        result = {
+          type: "error",
+          message: "Scheduled mode is off. Add the SCHEDULE case to your flow (see the flow guide), then tick “My flow has the SCHEDULE case” in ⚙ Settings → Break schedule."
+        };
+      } else {
+        plan = buildPlan(kind, resolveTimes(data.scheduleTimes), {
+          includeSnack: options?.includeSnack === true,
+          includeMeal: options?.includeMeal === true
+        });
 
-      if (plan) {
-        const now = new Date();
-        const timesError = validateTimes(times);
-
-        if (timesError) {
-          result = {
-            type: "error",
-            message: `${timesError} Open ⚙ Settings to fix your break schedule.`
-          };
-        } else if (now >= todayAt(plan.start, now)) {
-          result = {
-            type: "error",
-            message: `Too late to schedule ${plan.label}. It must be sent before ${formatClock(plan.start)} (Philippine time). Switch to "Now" to start it immediately, or change the time in ⚙ Settings.`
-          };
+        if (plan.error) {
+          result = { type: "error", message: plan.error };
+          plan = null;
         } else {
-          // The flow waits until these UTC timestamps.
-          for (const [key, minutes] of Object.entries(plan.points)) {
-            payload[key] = toFlowTimestamp(todayAt(minutes, now));
-          }
+          // Times are seconds after midnight, Philippine time. The flow adds
+          // them to today's midnight using Power Automate's clock, so the
+          // laptop's clock and date are never used.
+          payload = {
+            action: "SCHEDULE",
+            label: plan.label,
+            startSec: plan.startSec,
+            messages: plan.messages.map(({ sec, text }) => ({ sec, text }))
+          };
         }
       }
     }
@@ -229,21 +265,39 @@ async function sendAction(action) {
         clearTimeout(timer);
       }
 
-      if (response.ok) {
+      if (response.ok && plan) {
+        // Power Automate's clock, from its reply. The flow skips the plan
+        // when its start time has already passed.
+        const serverSec = phSecondsFromHttpDate(response.headers.get("date"));
+
+        if (serverSec !== null && serverSec >= plan.startSec) {
+          result = {
+            type: "error",
+            message: `Too late to schedule ${plan.label}. It starts at ${formatClock(plan.startSec / 60)}, but it's already ${formatClock(serverSec / 60)} by Power Automate's clock, so the flow skipped it. Switch to "Now", or change the time in ⚙ Settings.`
+          };
+        } else {
+          result = {
+            type: "success",
+            message: serverSec === null
+              ? `✓ ${plan.label} sent for ${plan.summary}. Check Power Automate run history to confirm it was scheduled.`
+              : `✓ ${plan.label} scheduled for ${plan.summary}.`
+          };
+        }
+      } else if (response.ok) {
         result = {
           type: "success",
-          message: plan
-            ? `✓ ${plan.label} scheduled for ${plan.summary} (Philippine time). Check Power Automate run history for completion.`
-            : "✓ Request accepted. Check Power Automate run history for completion."
+          message: "✓ Request accepted. Check Power Automate run history for completion."
         };
       } else {
         const advice = [401, 403].includes(response.status)
           ? "Check the trigger authentication and saved URL."
           : "Check Power Automate run history before retrying.";
 
+        const detail = await readErrorDetail(response);
+
         result = {
           type: "error",
-          message: `HTTP ${response.status}. ${advice}`
+          message: `HTTP ${response.status}${detail ? ` (${detail})` : ""}. ${advice}`
         };
       }
     }
@@ -280,7 +334,7 @@ chrome.runtime.onMessage.addListener(
       return;
     }
 
-    sendAction(message.action).then(
+    sendAction(message.action, message.options).then(
       sendResponse,
       () => {
         sending = false;

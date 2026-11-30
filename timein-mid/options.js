@@ -19,11 +19,13 @@ const scheduleStatusBox = $("scheduleStatus");
 const SHIFT = globalThis.TEMPO_SHIFT;
 const {
   DURATIONS,
+  LEARNING_LENGTHS,
   formatClock,
-  formatRange,
+  formatLength,
   parseTime,
   resolveTimes,
-  validateTimes
+  validateTimes,
+  breakWindow
 } = globalThis.TempoSchedule;
 
 const timeInputs = {
@@ -31,6 +33,26 @@ const timeInputs = {
   meal: $("mealTime"),
   learning: $("learningTime")
 };
+
+const learningLength = $("learningLength");
+const scheduleReadyBox = $("scheduleReady");
+
+// Limit the time pickers to each break's allowed range.
+for (const key of ["snack", "meal"]) {
+  const range = SHIFT.breakWindows?.[key];
+
+  if (range) {
+    timeInputs[key].min = range[0];
+    timeInputs[key].max = range[1];
+  }
+}
+
+for (const minutes of LEARNING_LENGTHS) {
+  const option = document.createElement("option");
+  option.value = String(minutes);
+  option.textContent = formatLength(minutes);
+  learningLength.append(option);
+}
 
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_LENGTH = 200;
@@ -144,14 +166,27 @@ function setScheduleControlsDisabled(disabled) {
     input.disabled = disabled;
   }
 
+  learningLength.disabled = disabled;
+  scheduleReadyBox.disabled = disabled;
   saveScheduleButton.disabled = disabled;
   resetScheduleButton.disabled = disabled;
 }
 
-function collectTimes() {
-  return Object.fromEntries(
-    Object.entries(timeInputs).map(([key, input]) => [key, input.value])
+// Chrome hands stored objects back with their fields in a different order,
+// so compare field by field instead of comparing JSON text.
+function sameSchedule(a, b) {
+  return ["snack", "meal", "learning", "learningMinutes"].every(
+    key => a?.[key] === b?.[key]
   );
+}
+
+function collectTimes() {
+  return {
+    ...Object.fromEntries(
+      Object.entries(timeInputs).map(([key, input]) => [key, input.value])
+    ),
+    learningMinutes: Number(learningLength.value)
+  };
 }
 
 // Shows what each time means, e.g. "10:00–10:30 AM".
@@ -165,25 +200,32 @@ function renderTimeNotes() {
   const note = (minutes, text, fallback) =>
     minutes === null ? `Default ${formatClock(parseTime(fallback))}` : text;
 
-  $("snackNote").textContent = note(
+  // "Back at 10:30 AM · allowed 7:00–10:00 AM"
+  const withRange = (key, text) => {
+    const range = breakWindow(key);
+
+    return range
+      ? `${text} · allowed ${formatClock(range[0])}–${formatClock(range[1])}`
+      : text;
+  };
+
+  $("snackNote").textContent = withRange("snack", note(
     snack,
     `Back at ${formatClock(snack + DURATIONS.snack)}`,
     defaults.snack
-  );
+  ));
 
-  $("mealNote").textContent = note(
+  $("mealNote").textContent = withRange("meal", note(
     meal,
     `Back at ${formatClock(meal + DURATIONS.meal)}`,
     defaults.meal
-  );
+  ));
 
-  $("learningNote").textContent = note(
-    learning,
-    meal === null
-      ? `${SHIFT.meal.label} time not set`
-      : `${SHIFT.meal.label} ${formatRange(meal, meal + DURATIONS.meal)}`,
-    defaults.learning
-  );
+  $("learningNote").textContent = note(learning, "", defaults.learning);
+
+  $("learningLengthNote").textContent = learning === null
+    ? ""
+    : `Ends ${formatClock(learning + times.learningMinutes)} if no break is included`;
 }
 
 function renderTimes(times) {
@@ -191,6 +233,7 @@ function renderTimes(times) {
     input.value = times[key];
   }
 
+  learningLength.value = String(times.learningMinutes);
   renderTimeNotes();
 }
 
@@ -201,8 +244,15 @@ for (const input of Object.values(timeInputs)) {
   });
 }
 
+for (const input of [learningLength, scheduleReadyBox]) {
+  input.addEventListener("change", () => {
+    renderTimeNotes();
+    showScheduleStatus("Unsaved changes.");
+  });
+}
+
 resetScheduleButton.addEventListener("click", () => {
-  renderTimes(SHIFT.defaultTimes);
+  renderTimes(resolveTimes(null));
   showScheduleStatus(
     "Defaults restored. Click Save schedule to keep them."
   );
@@ -237,24 +287,33 @@ scheduleForm.addEventListener("submit", async event => {
   showScheduleStatus("Saving…");
 
   try {
+    const ready = scheduleReadyBox.checked;
+
     await withTimeout(
       chrome.storage.local.set({
-        scheduleTimes: times
+        scheduleTimes: times,
+        scheduleReady: ready
       })
     );
 
-    // Read the value back to verify the save.
+    // Read the values back to verify the save.
     const saved = await withTimeout(
-      chrome.storage.local.get("scheduleTimes")
+      chrome.storage.local.get(["scheduleTimes", "scheduleReady"])
     );
 
     if (
-      JSON.stringify(saved.scheduleTimes) !== JSON.stringify(times)
+      !sameSchedule(saved.scheduleTimes, times) ||
+      saved.scheduleReady !== ready
     ) {
       throw new Error("Save verification failed.");
     }
 
-    showScheduleStatus("✓ Break schedule saved.", "success");
+    showScheduleStatus(
+      ready
+        ? "✓ Break schedule saved. Scheduled mode is on."
+        : "✓ Break schedule saved. Scheduled mode stays off until you tick “My flow has the SCHEDULE case”.",
+      "success"
+    );
   } catch {
     showScheduleStatus(
       "✕ Could not confirm the save. Click Reload saved settings to check the stored times, then try again.",
@@ -385,7 +444,8 @@ async function loadSettings() {
         "flowUrl",
         "tempoTheme",
         "byebyeMessages",
-        "scheduleTimes"
+        "scheduleTimes",
+        "scheduleReady"
       ])
     );
 
@@ -395,6 +455,7 @@ async function loadSettings() {
     messagesStatusBox.className = "status";
 
     renderTimes(resolveTimes(data.scheduleTimes));
+    scheduleReadyBox.checked = data.scheduleReady === true;
     scheduleStatusBox.className = "status";
 
     if (!themeChanged) {

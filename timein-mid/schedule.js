@@ -1,25 +1,35 @@
 // Shared schedule helpers for Tempo. Identical in every shift folder.
 //
-// Times are "HH:MM" (24-hour) in Philippine time. The flow uses
-// Singapore Standard Time, which is the same UTC+8 offset with no
-// daylight saving, so a fixed offset is safe here.
+// Scheduled requests never use the laptop's clock or date. Tempo only sends
+// times of day, as seconds after midnight Philippine time, and the flow adds
+// them to today's midnight using Power Automate's own clock.
 (() => {
   const SHIFT = globalThis.TEMPO_SHIFT;
   const MEAL = SHIFT.meal;
-
-  const TIME_ZONE = "Asia/Singapore";
-  const UTC_OFFSET_MINUTES = 8 * 60;
+  const MEAL_TEXT = MEAL.label.toLowerCase();
 
   const DURATIONS = Object.freeze({
     snack: 30,
     meal: 60
   });
 
+  // Learning Time lengths offered in Settings, in minutes (30 min to 4 h).
+  // Scheduled Learning Time is capped at 4 hours.
+  const LEARNING_LENGTHS = Object.freeze(
+    Array.from({ length: 8 }, (_, i) => (i + 1) * 30)
+  );
+
+  const DEFAULT_LEARNING_MINUTES = 240;
+
   const LABELS = Object.freeze({
     snack: "Snack Break",
     meal: MEAL.label,
     learning: "Learning Time"
   });
+
+  // Gaps between messages that share the same minute, in seconds.
+  const GAP_AFTER_TRAINING = 3;
+  const GAP_DEFAULT = 2;
 
   function parseTime(value) {
     if (typeof value !== "string") {
@@ -34,7 +44,7 @@
   }
 
   function splitClock(minutes) {
-    const dayMinutes = ((minutes % 1440) + 1440) % 1440;
+    const dayMinutes = ((Math.floor(minutes) % 1440) + 1440) % 1440;
     const hours = Math.floor(dayMinutes / 60);
     const mins = String(dayMinutes % 60).padStart(2, "0");
 
@@ -61,133 +71,384 @@
       : `${a.clock} ${a.period}–${b.clock} ${b.period}`;
   }
 
-  // Saved times merged over this shift's defaults. Invalid entries are
+  // 240 -> "4 hours", 90 -> "1 hour 30 min", 30 -> "30 min"
+  function formatLength(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    const parts = [];
+
+    if (hours) {
+      parts.push(`${hours} hour${hours === 1 ? "" : "s"}`);
+    }
+
+    if (mins) {
+      parts.push(`${mins} min`);
+    }
+
+    return parts.join(" ");
+  }
+
+  // Saved settings merged over this shift's defaults. Invalid entries are
   // replaced by the default for that entry.
   function resolveTimes(saved) {
-    const times = { ...SHIFT.defaultTimes };
+    const times = {
+      ...SHIFT.defaultTimes,
+      learningMinutes: DEFAULT_LEARNING_MINUTES
+    };
 
     if (saved && typeof saved === "object") {
-      for (const key of Object.keys(times)) {
+      for (const key of ["snack", "meal", "learning"]) {
         if (parseTime(saved[key]) !== null) {
           times[key] = saved[key].trim();
         }
+      }
+
+      const length = Number(saved.learningMinutes);
+
+      if (LEARNING_LENGTHS.includes(length)) {
+        times.learningMinutes = length;
       }
     }
 
     return times;
   }
 
-  // Returns an error message, or "" when the times are usable.
+  // Returns an error message, or "" when the settings are usable.
   function validateTimes(times) {
-    for (const key of Object.keys(LABELS)) {
+    for (const key of ["snack", "meal", "learning"]) {
       if (parseTime(times?.[key]) === null) {
         return `Enter a valid start time for ${LABELS[key]}.`;
       }
     }
 
-    if (parseTime(times.learning) >= parseTime(times.meal)) {
-      return `Learning Time must start before ${MEAL.label}. Scheduled Learning Time pauses for ${MEAL.label.toLowerCase()}, then continues.`;
+    if (!LEARNING_LENGTHS.includes(Number(times.learningMinutes))) {
+      return "Choose how long Learning Time lasts.";
+    }
+
+    const buffer = parseTime(SHIFT.bufferTime);
+
+    if (buffer !== null && parseTime(times.learning) >= buffer) {
+      return `Learning Time must start before ${formatClock(buffer)}, when Time In posts buffer.`;
+    }
+
+    for (const key of ["snack", "meal"]) {
+      const range = breakWindow(key);
+      const start = parseTime(times[key]);
+
+      if (range && (start < range[0] || start > range[1])) {
+        return `${LABELS[key]} must start between ${formatClock(range[0])} and ${formatClock(range[1])}.`;
+      }
     }
 
     return "";
   }
 
-  // Today's date in Philippine time.
-  function todayParts(now) {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: TIME_ZONE,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).formatToParts(now);
+  // [earliest, latest] start in minutes for a break, or null for any time.
+  function breakWindow(key) {
+    const range = SHIFT.breakWindows?.[key];
 
-    const read = type =>
-      Number(parts.find(part => part.type === type).value);
+    if (!range) {
+      return null;
+    }
+
+    const from = parseTime(range[0]);
+    const to = parseTime(range[1]);
+
+    return from === null || to === null ? null : [from, to];
+  }
+
+  // Which breaks belong with a scheduled Learning Time: those inside it, or
+  // starting right as it ends, or ending right as it starts. A break inside
+  // learning pushes the end back, which can bring the other break in too.
+  // Returns { snack: boolean, meal: boolean }.
+  function relevantBreaks(times) {
+    const start = parseTime(times.learning);
+    const length = Number(times.learningMinutes);
+    const breaks = {
+      snack: breakInfo("snack", times),
+      meal: breakInfo("meal", times)
+    };
+
+    const touches = (item, extra) =>
+      item.end === start ||
+      (item.start > start && item.start <= start + length + extra);
+
+    const result = {
+      snack: touches(breaks.snack, 0),
+      meal: touches(breaks.meal, 0)
+    };
+
+    // One break inside learning extends it; check the other again.
+    if (result.snack && !result.meal && breaks.snack.start > start) {
+      result.meal = touches(breaks.meal, DURATIONS.snack);
+    } else if (result.meal && !result.snack && breaks.meal.start > start) {
+      result.snack = touches(breaks.snack, DURATIONS.meal);
+    }
+
+    return result;
+  }
+
+  function breakInfo(kind, times) {
+    if (kind === "snack") {
+      const start = parseTime(times.snack);
+
+      return {
+        kind,
+        label: LABELS.snack,
+        text: "snack break",
+        start,
+        end: start + DURATIONS.snack
+      };
+    }
+
+    const start = parseTime(times.meal);
 
     return {
-      year: read("year"),
-      month: read("month"),
-      day: read("day")
+      kind,
+      label: MEAL.label,
+      text: MEAL_TEXT,
+      start,
+      end: start + DURATIONS.meal
     };
   }
 
-  // A Date for today's Philippine date at the given minutes after midnight.
-  // Minutes past 1440 roll over into the next day.
-  function todayAt(minutes, now = new Date()) {
-    const { year, month, day } = todayParts(now);
+  // Message order when several fall in the same minute.
+  const PRIORITY = {
+    back: 0,
+    break: 1,
+    training: 2,
+    learning: 3
+  };
 
-    return new Date(
-      Date.UTC(year, month - 1, day, 0, minutes - UTC_OFFSET_MINUTES)
+  function event(minute, text, type) {
+    return { minute, text, type };
+  }
+
+  // Turns minute-level events into the ordered, second-level list the flow
+  // posts. Messages in the same minute are spaced a few seconds apart.
+  function finalize(events) {
+    const sorted = events
+      .map((item, index) => ({ ...item, index }))
+      .sort((a, b) =>
+        a.minute - b.minute ||
+        PRIORITY[a.type] - PRIORITY[b.type] ||
+        a.index - b.index
+      );
+
+    const messages = [];
+
+    for (const item of sorted) {
+      let sec = item.minute * 60;
+      const previous = messages[messages.length - 1];
+
+      if (previous && sec <= previous.sec) {
+        sec = previous.sec +
+          (item.type === "learning" ? GAP_AFTER_TRAINING : GAP_DEFAULT);
+      }
+
+      messages.push({ sec, text: item.text, minute: item.minute });
+    }
+
+    return messages;
+  }
+
+  function learningEvents(times, options) {
+    const start = parseTime(times.learning);
+    const length = Number(times.learningMinutes);
+
+    const breaks = [];
+
+    if (options?.includeSnack) {
+      breaks.push(breakInfo("snack", times));
+    }
+
+    if (options?.includeMeal) {
+      breaks.push(breakInfo("meal", times));
+    }
+
+    breaks.sort((a, b) => a.start - b.start);
+
+    for (let i = 1; i < breaks.length; i++) {
+      if (breaks[i].start < breaks[i - 1].end) {
+        return {
+          error: `${breaks[i - 1].label} (${formatRange(breaks[i - 1].start, breaks[i - 1].end)}) and ${breaks[i].label} (${formatRange(breaks[i].start, breaks[i].end)}) overlap. Untick one, or change a time in Settings.`
+        };
+      }
+    }
+
+    for (const item of breaks) {
+      if (item.start <= start && start < item.end) {
+        return {
+          error: `Learning Time starts at ${formatClock(start)}, during ${item.label} (${formatRange(item.start, item.end)}). Untick ${item.label}, or change a time in Settings.`
+        };
+      }
+    }
+
+    const events = [
+      event(start, "training", "training"),
+      event(start, "(learning time)", "learning")
+    ];
+
+    let current = start;
+    let remaining = length;
+
+    for (const item of breaks) {
+      const learningEnd = current + remaining;
+
+      if (item.end <= start || remaining <= 0 || item.start > learningEnd) {
+        // Before learning starts, or after it has finished: a normal break.
+        events.push(event(item.start, item.text, "break"));
+        events.push(event(item.end, "back", "back"));
+        continue;
+      }
+
+      if (item.start === learningEnd) {
+        // Learning finishes exactly when the break starts. The break message
+        // replaces "back", and learning doesn't resume afterwards.
+        events.push(event(item.start, item.text, "break"));
+        events.push(event(item.end, "back", "back"));
+        remaining = 0;
+        continue;
+      }
+
+      // The break interrupts learning. Learning resumes afterwards for the
+      // time that is left.
+      remaining -= item.start - current;
+      events.push(event(item.start, item.text, "break"));
+      events.push(event(item.end, "back", "back"));
+      events.push(event(item.end, "training", "training"));
+      events.push(event(item.end, "(learning time)", "learning"));
+      current = item.end;
+    }
+
+    if (remaining > 0) {
+      events.push(event(current + remaining, "back", "back"));
+    }
+
+    return { events };
+  }
+
+  // Groups messages by minute for display: [{ minute, texts: [...] }]
+  function groupByMinute(messages) {
+    const lines = [];
+
+    for (const message of messages) {
+      const last = lines[lines.length - 1];
+
+      if (last && last.minute === message.minute) {
+        last.texts.push(message.text);
+      } else {
+        lines.push({ minute: message.minute, texts: [message.text] });
+      }
+    }
+
+    return lines;
+  }
+
+  // Builds a scheduled plan.
+  //   kind: "snack" | "meal" | "learning"
+  //   options (learning only): { includeSnack, includeMeal }
+  // Returns { error } or a plan with the messages to send.
+  function buildPlan(kind, times, options = {}) {
+    const timesError = validateTimes(times);
+
+    if (timesError) {
+      return { error: `${timesError} Open ⚙ Settings to fix your break schedule.` };
+    }
+
+    let events;
+    let label;
+    let icon;
+    let summary;
+
+    if (kind === "learning") {
+      const result = learningEvents(times, options);
+
+      if (result.error) {
+        return { error: result.error };
+      }
+
+      events = result.events;
+      label = LABELS.learning;
+      icon = "📚";
+      summary = `${formatClock(parseTime(times.learning))}, ${formatLength(Number(times.learningMinutes))}`;
+    } else if (kind === "snack" || kind === "meal") {
+      const item = breakInfo(kind, times);
+
+      events = [
+        event(item.start, item.text, "break"),
+        event(item.end, "back", "back")
+      ];
+      label = item.label;
+      icon = kind === "snack" ? "☕" : MEAL.icon;
+      summary = formatRange(item.start, item.end);
+    } else {
+      return { error: "Unknown scheduled action." };
+    }
+
+    // Time In posts "buffer" and "out" at the end of the shift, so nothing
+    // scheduled posts at or after buffer time (minutes past midnight count
+    // as later than buffer too).
+    const buffer = parseTime(SHIFT.bufferTime);
+    const all = finalize(events);
+    const messages = buffer === null
+      ? all
+      : all.filter(message => message.minute < buffer);
+
+    if (!messages.length) {
+      return {
+        error: `Nothing to post before ${formatClock(buffer)}, when Time In posts buffer. Pick an earlier time in Settings.`
+      };
+    }
+
+    return {
+      kind,
+      label,
+      icon,
+      summary,
+      messages,
+      lines: groupByMinute(messages),
+      startSec: messages[0].sec,
+      // Set when something was left out because Time In takes over.
+      endsAtBuffer: messages.length < all.length ? buffer : null
+    };
+  }
+
+  // "10:00 AM: training, (learning time)" lines for previews.
+  function describeLines(plan) {
+    return plan.lines.map(line =>
+      `${formatClock(line.minute)}: ${line.texts.join(", ")}`
     );
   }
 
-  // UTC ISO timestamp without milliseconds, e.g. "2026-11-27T02:00:00Z".
-  // Power Automate's "Delay until" and ticks() accept this format.
-  function toFlowTimestamp(date) {
-    return date.toISOString().replace(/\.\d{3}Z$/, "Z");
-  }
+  // Seconds after midnight, Philippine time, for a server Date header.
+  // Returns null when the header is missing or unreadable.
+  function phSecondsFromHttpDate(header) {
+    const ms = Date.parse(header || "");
 
-  // Describes a scheduled action for the given times, or returns null for
-  // actions that are not scheduled. `points` are the timestamps sent to
-  // the flow, in minutes after midnight.
-  function scheduledPlan(action, times) {
-    const snack = parseTime(times.snack);
-    const meal = parseTime(times.meal);
-    const learning = parseTime(times.learning);
-    const mealLower = MEAL.label.toLowerCase();
-
-    if (action === "SNACK_SCHED") {
-      const back = snack + DURATIONS.snack;
-
-      return {
-        label: LABELS.snack,
-        icon: "☕",
-        start: snack,
-        points: { startAt: snack, backAt: back },
-        summary: formatRange(snack, back),
-        confirm: `Snack break at ${formatClock(snack)}. Back at ${formatClock(back)}.`
-      };
+    if (!Number.isFinite(ms)) {
+      return null;
     }
 
-    if (action === MEAL.scheduledAction) {
-      const back = meal + DURATIONS.meal;
+    const phMs = ms + 8 * 60 * 60 * 1000;
 
-      return {
-        label: MEAL.label,
-        icon: MEAL.icon,
-        start: meal,
-        points: { startAt: meal, backAt: back },
-        summary: formatRange(meal, back),
-        confirm: `${MEAL.label} at ${formatClock(meal)}. Back at ${formatClock(back)}.`
-      };
-    }
-
-    if (action === "LEARNING_SCHED") {
-      const back = meal + DURATIONS.meal;
-
-      return {
-        label: LABELS.learning,
-        icon: "📚",
-        start: learning,
-        points: { startAt: learning, mealAt: meal, backAt: back },
-        summary: `${formatClock(learning)}, ${mealLower} ${formatRange(meal, back)}`,
-        confirm: `${formatClock(learning)}: training, then (learning time). ${formatClock(meal)}: ${mealLower}. ${formatClock(back)}: back, then training and (learning time) again.`
-      };
-    }
-
-    return null;
+    return Math.floor((phMs % 86400000 + 86400000) % 86400000 / 1000);
   }
 
   globalThis.TempoSchedule = Object.freeze({
     DURATIONS,
     LABELS,
+    LEARNING_LENGTHS,
     parseTime,
     formatClock,
     formatRange,
+    formatLength,
     resolveTimes,
     validateTimes,
-    todayAt,
-    toFlowTimestamp,
-    scheduledPlan
+    breakWindow,
+    relevantBreaks,
+    buildPlan,
+    describeLines,
+    phSecondsFromHttpDate
   });
 })();
